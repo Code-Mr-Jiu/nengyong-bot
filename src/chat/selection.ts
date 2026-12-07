@@ -79,6 +79,7 @@ export function selectableMessages(messages: Message[]): SelectableMessage[] {
       case 'note':
       case 'from-bot':
       case 'ask':
+      case 'delegation-request':
         return []
       default:
         return message satisfies never

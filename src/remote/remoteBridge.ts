@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { HarnessEvent, NengyongBotBridge } from '../../shared/bridge'
+import { EMPTY_PLATFORM_VIEW } from '../platform/platformState'
 import { BYTES_KEY, REMOTE_API, RemoteSession } from '../../shared/devices'
 import { strings } from '../../shared/strings'
 
@@ -168,6 +169,32 @@ export function createRemoteBridge(): { bridge: NengyongBotBridge; connection: C
     removeDevice: desktopOnly,
     answerPairing: desktopOnly,
     checkForUpdate: desktopOnly,
+    // 设备端没有平台：设置、名录、任务板都在电脑上（DEVICE_METHODS 白名单不给）
+    getPlatform: async () => EMPTY_PLATFORM_VIEW(),
+    installPlatform: desktopOnly,
+    uninstallPlatform: desktopOnly,
+    applyPlatform: desktopOnly,
+    setExposure: desktopOnly,
+    setPlatformPrefs: desktopOnly,
+    getDirectory: desktopOnly,
+    getBoard: desktopOnly,
+    sendDelegation: desktopOnly,
+    cancelDelegation: desktopOnly,
+    approveDelegation: desktopOnly,
+    reworkDelegation: desktopOnly,
+    closeDelegation: desktopOnly,
+    relayDelegation: desktopOnly,
+    answerDelegationConfirmation: desktopOnly,
+    remindDelegation: desktopOnly,
+    rejectDelegation: desktopOnly,
+    stopDelegation: desktopOnly,
+    assignDelegation: desktopOnly,
+    getSharedFlows: desktopOnly,
+    getSharedFlow: desktopOnly,
+    publishSharedFlow: desktopOnly,
+    installSharedFlow: desktopOnly,
+    uninstallSharedFlow: desktopOnly,
+    updateSharedFlow: desktopOnly,
     installUpdate: desktopOnly,
     onEvent(listener) {
       listeners.add(listener)

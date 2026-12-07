@@ -15,6 +15,7 @@ export type Notice =
   | { kind: 'learned'; id: number; botId: string; flowId: string; name: string; isNew: boolean; points: number } // the open bot saved a flow; botId: the chat may change before it shows
   | { kind: 'skill-learned'; id: number; botId: string; names: string[] } // the user installed skills from the open chat's card; botId: whose they are
   | { kind: 'ask'; id: number; botId: string; seq: number } // the open bot put a card or a question to the user: the island opens on it for a moment; botId: the chat may change before it shows
+  | { kind: 'platform'; id: number; text: string } // 平台域：委派到达、状态变化、公告、流程更新
   // debug mode only, about the open bot's chat
   | { kind: 'remembered'; id: number; text: string }
   | { kind: 'compacted'; id: number; folded: number }
@@ -27,6 +28,7 @@ export interface Notices {
 
 export type NoticeEvent =
   | { kind: 'entry'; botId: string; activeId: string; entry: Entry; before: Entry[]; isDebug: boolean } // before: that bot's entries until now
+  | { kind: 'platform'; text: string } // 委派与公告走这里，与 bot 无关
   | { kind: 'trace'; botId: string; activeId: string; trace: Trace; before: Trace | undefined } // sent in debug mode only
   | { kind: 'seen'; botId: string } // that bot's chat is open now
   | { kind: 'dismiss'; id: number }
@@ -44,6 +46,8 @@ export function islandNotices(state: Notices, event: NoticeEvent): Notices {
         ...state,
         queue: state.queue.filter((notice) => notice.kind !== 'reply' || notice.botId !== event.botId),
       }
+    case 'platform':
+      return enqueue(state, { kind: 'platform', text: event.text })
     case 'dismiss':
       return { ...state, queue: state.queue.filter((notice) => notice.id !== event.id) }
     default:

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { type DragEvent, type ReactNode, useReducer, useRef, useState } from 'react'
 import type { Bot } from '../../shared/bot'
-import { isUnfinished, type TaskView } from '../../shared/bridge'
+import { isUnfinished, type NengyongBotBridge, type TaskView } from '../../shared/bridge'
 import type { MiniApp } from '../../shared/miniApp'
 import { plainText } from '../../shared/plainText'
 import type { SidebarState } from '../../shared/sidebar'
@@ -52,6 +52,7 @@ interface Props {
   onTogglePanel: () => void
   onIgnoreAsk: (seq: number, isIgnored: boolean) => Promise<boolean> // false: it failed, and the chat says why
   onUploadSkill?: (kind: SkillUploadKind) => void // absent on a device: skills are uploaded on the computer
+  bridge: NengyongBotBridge // platform routing cards read the board through it
 }
 
 /** A mention clicked in `from`'s chat, scrolled to `scrollTop`, that opened `to`. */
@@ -80,6 +81,7 @@ export function ChatView({
   onTogglePanel,
   onIgnoreAsk,
   onUploadSkill,
+  bridge,
 }: Props) {
   const words = strings().chat.view
   const draft = useDraft(drafts, bot.id)
@@ -219,6 +221,7 @@ export function ChatView({
               onSelection={dispatchSelection}
               onDelete={(seq) => setDeleting([seq])}
               onOpenAsk={decisions.show}
+              bridge={bridge}
             />
             <AnimatePresence>
               {isSharing && (

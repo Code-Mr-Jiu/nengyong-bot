@@ -45,12 +45,20 @@ export type ThreadEvent =
           | 'bot-renamed'
           | 'bot-moved'
           | 'bot-dismissed'
+          | 'bot-deleted'
           | 'open-settings'
           | 'open-bot'
           | 'devices'
           | 'pairing'
           | 'update-progress'
           | 'update-error'
+          // 平台域有自己的 reducer（src/platform/platformState.ts），不进 Thread
+          | 'platform'
+          | 'platform-notice'
+          | 'directory'
+          | 'board'
+          | 'shared-flows'
+          | 'open-platform'
           | 'backup'
       }
     >

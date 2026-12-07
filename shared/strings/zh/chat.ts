@@ -6,6 +6,7 @@ export const chat = {
     routineStarted: (name: string) => `例行任务「${name}」开始运行`,
     taskStarted: (title: string) => `开了任务「${title}」`,
     taskStartedFor: (title: string, name: string) => `开了任务「${title}」，交给 ${name}`,
+    delegationStarted: (title: string, name: string) => `接了平台同事「${name}」的委派「${title}」，开始执行`,
     taskDone: (title: string, ranOn: string) => `任务「${title}」完成${ranOn}`,
     taskFailed: (title: string, ranOn: string) => `任务「${title}」失败${ranOn}`,
     ranOnFallback: (model: string) => ` · ${model} 连不上，用了主模型`,

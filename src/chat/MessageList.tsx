@@ -15,6 +15,8 @@ import { MentionText } from './MentionText'
 import { MessageActions } from './MessageActions'
 import { SelectableRow } from './SelectableRow'
 import { AskLine } from './AskLine'
+import type { NengyongBotBridge } from '../../shared/bridge'
+import { DelegationRequestLine } from './DelegationRequestLine'
 import type { Selection, SelectionEvent } from './selection'
 import { strings } from '../../shared/strings'
 
@@ -26,6 +28,7 @@ interface Props {
   onSelection: (event: SelectionEvent) => void
   onDelete: (seq: number) => void
   onOpenAsk: (seq: number) => void // shows a card or a question opened on the island
+  bridge: NengyongBotBridge // platform routing cards read the board through it
 }
 
 // Keyed by bot: the thread fades in on switch; only messages added after mount slide up.
@@ -55,6 +58,7 @@ export function MessageList({ messages, ...rest }: Props) {
 type ItemProps = Omit<Props, 'messages'> & { message: Message; previous?: Message; animateIn: boolean }
 
 function MessageItem({
+  bridge,
   message,
   previous,
   bubbleColor,
@@ -165,6 +169,12 @@ function MessageItem({
       return (
         <motion.div {...enter} className="my-1 max-w-[min(600px,80%)] self-start">
           <AskLine ask={message.ask} outcome={message.outcome} onOpen={() => onOpenAsk(message.seq)} />
+        </motion.div>
+      )
+    case 'delegation-request':
+      return (
+        <motion.div {...enter} className="my-1 max-w-[min(600px,80%)] self-start">
+          <DelegationRequestLine entry={message.delegation} now={message.at} bridge={bridge} />
         </motion.div>
       )
     default:

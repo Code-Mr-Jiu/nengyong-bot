@@ -45,6 +45,7 @@ it('notes the time, the running tasks with their progress, then as many that end
       task({ id: 't3', status: 'failed' }),
     ],
     5,
+    [],
     now,
   )
   expect(note).toContain('现在是 1970/1/1 08:10:00（Asia/Shanghai）')
@@ -53,6 +54,13 @@ it('notes the time, the running tasks with their progress, then as many that end
   )
   expect(note).toContain('- [te] e：完成')
   expect(note).not.toContain('[tf]')
+})
+
+it('lists the delegations waiting to be routed in the turn note, so the routing tools can stay resident', () => {
+  const note = turnNote([], 5, ['- d1「一份竞品周报」（推荐 情报员）'])
+  const expected = ['## 待路由的平台委派', '', '- d1「一份竞品周报」（推荐 情报员）'].join('\n')
+  expect(note).toContain(expected)
+  expect(turnNote([], 5, [])).not.toContain('待路由')
 })
 
 it('keeps the clock and the tasks out of the chat system prompt, which the API caches from its first word on', () => {
@@ -212,7 +220,7 @@ it("lists the bot's mini apps in its chat prompt with their version and last cha
 })
 
 it("tells a task the time after everything else in its prompt, so a bot's tasks share the rest", () => {
-  const system = taskSystem(state, bot, [], undefined, undefined, new Date(10 * 60_000))
+  const system = taskSystem(state, bot, [], undefined, undefined, undefined, true, new Date(10 * 60_000))
   expect(system.endsWith('现在是 1970/1/1 08:10:00（Asia/Shanghai）。')).toBe(true)
   expect(system.indexOf('现在是')).toBe(system.lastIndexOf('现在是'))
 })

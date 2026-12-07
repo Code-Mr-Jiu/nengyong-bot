@@ -9,6 +9,8 @@ export const ui: Strings['ui'] = {
   dialogOutsidePresence:
     'Put Dialog directly inside AnimatePresence: <AnimatePresence>{isOpen && <XxxDialog />}</AnimatePresence>',
   cancel: 'Cancel',
+  confirm: 'Confirm',
+  close: 'Close',
   darkMode: 'Dark mode',
   switchToLight: 'Switch to light',
   switchToDark: 'Switch to dark',

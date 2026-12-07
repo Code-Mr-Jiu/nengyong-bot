@@ -32,10 +32,15 @@ import type { ModelServicesView } from '../shared/modelServices'
 import { SidebarState, unreadTotal } from '../shared/sidebar'
 import { SKILL_FILE, SkillName, SkillRef, SkillUploadKind } from '../shared/skill'
 import { type ModelPrice, ModelName, Price } from '../shared/usage'
+import { adoptButlerDefaults } from './butlerDefaults'
 import { LIBRARY_DIR, SKILLS_DIR } from './dataDir'
 import { saveLanguage } from './language'
 import { MiniAppId, Version } from './libraryResponses'
 import { createModelServices } from './modelServices'
+import { createPlatformLink } from './platformLink'
+import type { PlatformDelegate } from '../harness/delegations'
+import { createPlatformStore } from './platformStore'
+import { createPlatformHandlers } from './platformHandlers'
 import { createNotifier } from './notifications'
 import { pickSkill } from './pickSkill'
 import { createUpdates } from './updates'
@@ -66,10 +71,23 @@ const SkillFilePath = z.string().min(1).max(1000)
  */
 export function createHandlers({ home, dataDir, store, emit, window, onLanguageChange }: Context) {
   const modelServices = createModelServices(home)
+  const workspace = createWorkspace(path.join(dataDir, LIBRARY_DIR))
+  const platformStore = createPlatformStore(home)
+  let platformDelegate: PlatformDelegate | null = null
+  let platformApi: ReturnType<typeof createPlatformHandlers> | null = null
+  const platformLink = createPlatformLink({
+    store: platformStore,
+    workspace,
+    clientVersion: app.getVersion(),
+    emit,
+    delegate: () => platformDelegate,
+    cardInputOf: (localBotId) => platformApi?.cardInputOf(localBotId) ?? null,
+    usageRows: () => platformApi?.usageRows() ?? [],
+    onDelegationResult: (delegation) => platformApi?.deliverDelegationResult(delegation),
+  })
   const limits = createLimits(home)
   const mcp = createMcp(home, limits.get)
   app.on('will-quit', () => void mcp.close())
-  const workspace = createWorkspace(path.join(dataDir, LIBRARY_DIR))
   const catalog = createModelCatalog()
   const prices = createPrices(home)
   const priceOf = (model: string): ModelPrice => {
@@ -80,6 +98,7 @@ export function createHandlers({ home, dataDir, store, emit, window, onLanguageC
     window,
     botName: (botId) => store.get().bots[botId]?.name ?? 'Nengyong Bot',
     onOpen: (botId) => emit({ kind: 'open-bot', botId }),
+    onOpenPlatform: () => emit({ kind: 'open-platform' }),
   })
   const skills = createSkills({ dir: path.join(dataDir, SKILLS_DIR), store, emit })
   const harness = createHarness({
@@ -91,6 +110,7 @@ export function createHandlers({ home, dataDir, store, emit, window, onLanguageC
     windowTokensOf: catalog.windowTokensOf,
     mcp,
     skills,
+    platformLink: () => (platformStore.isInstalled() ? platformLink.facade() : null),
     emit: (event) => {
       emit(event)
       notify(event)
@@ -104,6 +124,31 @@ export function createHandlers({ home, dataDir, store, emit, window, onLanguageC
     harness.modelsChanged()
     return view
   }
+
+  // ---- 平台协作：委派落地、名片组装、用量汇总（助手与桥方法在 platformHandlers.ts）----
+
+  platformDelegate = harness.platform
+  const platform = createPlatformHandlers({
+    store,
+    emit,
+    limits: () => limits.get(),
+    mcpConfigured: () => mcp.configured(),
+    searchKey: () => modelServices.searchKey(),
+    harness: {
+      platform: harness.platform,
+      deliverEntry: harness.deliverEntry,
+      createButlerPublic: () => harness.createButler(),
+      removeButlerPublic: () => harness.removeButler(),
+    },
+    platformStore,
+    platformLink,
+  })
+  if (platformStore.isInstalled()) {
+    harness.createButler()
+    adoptButlerDefaults(platformStore)
+  }
+  // 有许可就接上：SSE、对账、管理员角色、用量上报都依赖这条启动路径
+  platformLink.start()
 
   const handlers = {
     getLanguage: () => currentLanguage(),
@@ -208,9 +253,14 @@ export function createHandlers({ home, dataDir, store, emit, window, onLanguageC
       const shown = store.saveSidebar(parsed)
       for (const { id } of parsed.bots)
         if (!known.has(id) && id !== MAIN_BOT_ID) emit({ kind: 'entry', botId: id, entry: welcome(store, id) })
+      platform.afterSidebarChange()
       return shown
     },
-    deleteBot: (botId) => harness.deleteBot(BotId.parse(botId)),
+    deleteBot: async (botId) => {
+      const id = BotId.parse(botId)
+      await platform.beforeBotDeleted(id)
+      harness.deleteBot(id)
+    },
     getModelServices: () => modelServices.view(),
     listModels: (accountId) => modelServices.listModels(accountId),
     saveAccount: async (input, use) => withModelsShown(await modelServices.saveAccount(input, use)),
@@ -243,7 +293,15 @@ export function createHandlers({ home, dataDir, store, emit, window, onLanguageC
     installUpdate: updates.installUpdate,
   } satisfies Partial<Record<keyof NengyongBotBridge, Handler>>
 
-  return { handlers, harness, workspace, limits: limits.get }
+  platformApi = platform
+  return {
+    handlers: { ...handlers, ...platform.handlers },
+    harness,
+    workspace,
+    limits: limits.get,
+    /** 窗口（重）加载后把平台域的缓存快照重发一遍：渲染层订阅晚于事件发的那些靠它补齐。 */
+    resendPlatform: platformLink.resend,
+  }
 }
 
 function messageOf({ attachmentsPerMessage, attachmentMegabytes }: Limits) {

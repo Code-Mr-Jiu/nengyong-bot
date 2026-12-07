@@ -1,7 +1,8 @@
 import fs from 'node:fs'
-import { generateText, type ModelMessage } from 'ai'
+import { generateText, type ModelMessage, type ToolSet } from 'ai'
 import type { AttachmentFile } from '../shared/attachment'
 import type { BotModels, Entry, HarnessEvent, Quote } from '../shared/bridge'
+import type { NewBot } from '../shared/bot'
 import { type Compaction, type ContextView, joinSections } from '../shared/debug'
 import { askOf, quotedText } from '../shared/decisions'
 import type { Limits } from '../shared/limits'
@@ -21,12 +22,14 @@ import type { Mcp } from './mcp'
 import { mcpChatTools } from './mcpTools'
 import { miniAppFolder, miniAppOf } from './miniApps'
 import { modelTools } from './modelTools'
-import { systemSections, turnNote } from './prompt'
+import { ROUTING_TURN_RULE, systemSections, turnNote } from './prompt'
 import { type ModelChoices, type ModelObject, modelIdOf, runModel } from './runModel'
 import { sessionHeaders } from './sessionHeaders'
 import type { Skills } from './skills'
 import { skillChatTools } from './skillTools'
 import type { Store } from './store'
+import { createPlatformDelegate, type PlatformLink } from './delegations'
+import { adminTools, butlerTools, type PlatformApi } from './platformTools'
 import { createTaskRunner, RECENT_TASKS } from './tasks'
 import { clip } from './textWindow'
 import { entryText, speaker, toMessages } from './transcriptText'
@@ -36,6 +39,9 @@ import { usageOf } from './usage'
 import type { Workspace } from './workspace'
 
 const QUOTE_CHARS = 200 // of a quoted message: enough to tell which one it is; its ref opens the rest
+
+// 平台管家：装插件附带创建的预置 bot，固定 id 才找得到（secretary 同款做法）
+const BUTLER_ID = 'platform-butler'
 
 interface HarnessOptions {
   store: Store
@@ -48,6 +54,8 @@ interface HarnessOptions {
   skills: Skills
   emit: (e: HarnessEvent) => void
   limits: () => Limits // read at the start of every turn and task: a change applies from the next one
+  /** 平台协作插件的连接面；插件没装时是 null，一切都与个人版一致。 */
+  platformLink?: () => PlatformLink | null
 }
 
 /** Inputs waiting for a bot's running turn to end (user messages, task results); the next turn reads them all at once. */
@@ -55,6 +63,7 @@ interface Batch {
   inputs: EntryInput[]
   turn: Promise<void>
   isShown: boolean // its user messages are on screen as queued; false when the turn starts right away
+  routing: boolean // opened to route the delegations waiting: that turn has the routing tools only
 }
 
 // the model reads it whatever the app's language; the summary comes in the app's language
@@ -80,7 +89,32 @@ export function createHarness(options: HarnessOptions) {
   const batches = new Map<string, Batch>() // per bot: the waiting turn that later messages join
   const replies = new Map<string, { runId: string; stop: AbortController }>() // per bot: the running turn, which the user can stop
   const track = (id: string, d: number) => inFlight.set(id, (inFlight.get(id) ?? 0) + d)
-  const tasks = createTaskRunner({ ...options, emit, deliver })
+  // 委派落地与任务运行器互相需要：先用占位把它们接起来
+  const runner: { current: ReturnType<typeof createTaskRunner> | null } = { current: null }
+  const platform = options.platformLink
+    ? createPlatformDelegate({
+        store,
+        workspace,
+        emit,
+        wakeToRoute,
+        note: (botId, input) => {
+          const entry = store.append(botId, input)
+          emit({ kind: 'entry', botId, entry })
+        },
+        deliver: (botId, input) => void deliver(botId, input),
+        startTask: (fields) => {
+          const taskRunner = runner.current
+          if (!taskRunner) throw new Error('任务运行器还没就绪')
+          return taskRunner.start(fields)
+        },
+        stopTask: (taskId) => runner.current?.stop(taskId),
+        pauseTimeout: (taskId) => runner.current?.pauseTimeout(taskId),
+        resumeTimeout: (taskId) => runner.current?.resumeTimeout(taskId),
+        link: options.platformLink,
+      })
+    : null
+  const tasks = createTaskRunner({ ...options, emit, deliver, platform })
+  runner.current = tasks
   const tokensPerChar = new Map<string, number>() // per bot, from the API's count of its last turn
   const lineOf = (entry: Entry, botName: string) => `${speaker(entry, store.get(), botName)}：${entryText(entry)}`
 
@@ -115,7 +149,7 @@ export function createHarness(options: HarnessOptions) {
   }
 
   /** What a chat turn of this bot sends the model, built from the store as it is now. */
-  function chatInput(botId: string) {
+  function chatInput(botId: string, routing = false) {
     const state = store.get()
     const bot = state.bots[botId]
     const entries = store.range(botId, bot.summarizedUpTo + 1)
@@ -130,18 +164,40 @@ export function createHarness(options: HarnessOptions) {
       tasks: bot.taskModel,
       accounts: options.models.accounts(),
     })
+    const link = platform ? (options.platformLink?.() ?? null) : null
+    // the main bot stands in for the butler only once the plugin is installed: without it a chat reads as the stock one
+    const isHub = link !== null && platform?.routingHubBotId() === botId
+    const note = turnNote(tasksOfBot, current.endedTasksShown, isHub ? (platform?.pendingRoutings() ?? []) : [])
     const messages: ModelMessage[] = [
       ...toMessages(botId, entries, state, workspace),
-      { role: 'user', content: turnNote(tasksOfBot, current.endedTasksShown) },
+      { role: 'user', content: routing ? `${note}\n\n${ROUTING_TURN_RULE}` : note },
     ]
-    const tools = {
-      ...chatTools({ botId, store, emit, tasks, limits: current, models: options.models }),
-      ...modelTools({ botId, store, emit, choices: options.models, onBotModels: showModels }),
-      ...skillChatTools({ botId, store, skills: options.skills }),
-      ...dutyTools({ botId, store, emit }),
-      ...mcpChatTools({ botId, store, configured: mcpConfigured }),
-      ...historyTools(store, current),
-    }
+    const api: PlatformApi | null = link
+      ? {
+          board: () => link.board(),
+          directory: () => link.directory(),
+          userId: () => link.userId(),
+          sendDelegation: (draft) => link.sendDelegation(draft),
+          remind: (id) => link.remindDelegation(id),
+          adminGet: (path) => link.adminGet(path),
+          adminPost: (path, body) => link.adminPost(path, body),
+        }
+      : null
+    // a turn opened to route can only route: with its other tools in hand the bot did the delegated work itself, before the user clicked 开工
+    const tools: ToolSet = routing
+      ? (platform?.routingTools() ?? {})
+      : {
+          ...chatTools({ botId, store, emit, tasks, limits: current, models: options.models }),
+          ...modelTools({ botId, store, emit, choices: options.models, onBotModels: showModels }),
+          ...skillChatTools({ botId, store, skills: options.skills }),
+          ...dutyTools({ botId, store, emit }),
+          ...mcpChatTools({ botId, store, configured: mcpConfigured }),
+          ...historyTools(store, current),
+          // 接待委派是平台管家的职责：别的 bot 不拿到 assign/reject 工具，待路由的清单也只进它的系统记录
+          ...(isHub ? (platform?.routingTools() ?? {}) : {}),
+          ...(api && link?.butlerBotId() === botId ? butlerTools(api) : {}),
+          ...(api && link?.role() === 'admin' && link.adminBotId() === botId ? adminTools(api) : {}),
+        }
     const parts = { model, windowTokens: options.windowTokensOf(model), sections, entries, messages, tools }
     const context = describeContext(
       { ...parts, ...recentWindow() },
@@ -151,7 +207,7 @@ export function createHarness(options: HarnessOptions) {
   }
 
   /** One turn: record the inputs, let the model work with tools, and stream every paragraph it writes as its own message. */
-  async function run(botId: string, inputs: EntryInput[]) {
+  async function run(botId: string, inputs: EntryInput[], routing = false) {
     const main = getModel()
     if (!main) throw new NoKeyError()
     const brain = store.get().bots[botId]
@@ -164,7 +220,7 @@ export function createHarness(options: HarnessOptions) {
     replies.set(botId, { runId, stop })
     try {
       const compaction = await compact(botId, main, runId, stop.signal)
-      const { system, messages, tools, context } = chatInput(botId)
+      const { system, messages, tools, context } = chatInput(botId, routing)
       let counted: ContextView = context
       emit({ kind: 'context', botId, context })
       const maxSteps = limits().chatSteps
@@ -197,7 +253,7 @@ export function createHarness(options: HarnessOptions) {
           emit({ kind: 'context', botId, context: counted })
         },
       })
-      if (isDebug) emit({ kind: 'context', botId, context: chatInput(botId).context }) // with this turn's reply in it
+      if (isDebug) emit({ kind: 'context', botId, context: chatInput(botId, routing).context }) // with this turn's reply in it
       if (finishReason === 'tool-calls') throw new Error(strings().harness.chat.outOfSteps(maxSteps))
     } catch (error) {
       if (!stop.signal.aborted) throw error
@@ -208,11 +264,14 @@ export function createHarness(options: HarnessOptions) {
   }
 
   /** Turns of the same bot run one after another; different bots run in parallel. Inputs are read when the turn starts. */
-  function enqueue(botId: string, inputs: () => EntryInput[]): Promise<void> {
+  function enqueue(botId: string, next: () => { inputs: EntryInput[]; routing: boolean }): Promise<void> {
     track(botId, 1)
     const turn = (queues.get(botId) ?? Promise.resolve())
       .catch(() => undefined) // a failed turn has already reported its error; the next one runs regardless
-      .then(() => run(botId, inputs()))
+      .then(() => {
+        const { inputs, routing } = next()
+        return run(botId, inputs, routing)
+      })
       .then(
         () => undefined,
         (error: unknown) => emit({ kind: 'error', botId, ...describeError(error) }),
@@ -240,17 +299,23 @@ export function createHarness(options: HarnessOptions) {
     return (batches.get(botId) ?? openBatch(botId, [])).turn
   }
 
+  /** A turn opened to route the delegations waiting for a decision: it has the routing tools only, so the bot cannot do their work itself. */
+  function wakeToRoute(botId: string): Promise<void> {
+    return (batches.get(botId) ?? openBatch(botId, [], true)).turn
+  }
+
   /** The next turn of this bot, which later inputs join until it starts. */
-  function openBatch(botId: string, inputs: EntryInput[]): Batch {
+  function openBatch(botId: string, inputs: EntryInput[], routing = false): Batch {
     const isShown = Boolean(inFlight.get(botId))
     const turn = enqueue(botId, () => {
       const batch = batches.get(botId)
       batches.delete(botId)
       const read = batch?.inputs ?? []
       if (batch?.isShown && queuedTexts(read).length) emit({ kind: 'queued', botId, texts: [] })
-      return read
+      // a routing turn stays routing-only while nothing else joined it: a user's message is answered with every tool
+      return { inputs: read, routing: Boolean(batch?.routing) && read.length === 0 }
     })
-    const batch = { inputs, turn, isShown }
+    const batch = { inputs, turn, isShown, routing }
     batches.set(botId, batch)
     return batch
   }
@@ -378,6 +443,44 @@ export function createHarness(options: HarnessOptions) {
     stopTask(botId: string, taskId: string) {
       if (store.task(taskId)?.botId !== botId) throw new Error(strings().harness.noRunningTask(taskId))
       tasks.stop(taskId)
+    },
+    platform,
+    /** 发起方收到的委派结论走这里：一条 task-result 进发布 bot 的聊天，复用现有投递。 */
+    deliverEntry: deliver,
+    /** 平台管家：装插件时创建，卸载时移除；预置职责跟着版本走，开机时把没被用户定过的那份换成最新文案。 */
+    createButler() {
+      const purpose = strings().harness.butler.purpose
+      const existing = store.get().bots[BUTLER_ID]
+      if (existing) {
+        // version 1 is the preset itself, in whatever wording ships now; a later version was agreed with the user and stays theirs
+        if (existing.duty.version !== 1 || existing.duty.purpose === purpose) return BUTLER_ID
+        store.updateBot(BUTLER_ID, { duty: { ...existing.duty, purpose } })
+        emit({
+          kind: 'entry',
+          botId: BUTLER_ID,
+          entry: store.append(BUTLER_ID, { kind: 'bot', text: strings().harness.butler.upgraded }),
+        })
+        return BUTLER_ID
+      }
+      const bot: NewBot = { id: BUTLER_ID, name: strings().harness.butler.name, shape: 'bell', color: '#4A8CFF' }
+      store.addBot(bot, strings().harness.butler.purpose)
+      store.updateBot(BUTLER_ID, { duty: { ...store.get().bots[BUTLER_ID].duty, version: 1 } }) // 职责是预置的，不走定职责流程
+      emit({ kind: 'bot-created', bot })
+      emit({
+        kind: 'entry',
+        botId: BUTLER_ID,
+        entry: store.append(BUTLER_ID, { kind: 'bot', text: strings().harness.butler.greeting }),
+      })
+      return BUTLER_ID
+    },
+    removeButler() {
+      if (!store.get().bots[BUTLER_ID]) return
+      runner.current?.stopBot(BUTLER_ID)
+      batches.delete(BUTLER_ID)
+      store.update((s) => ({ ...s, roster: s.roster.filter((id) => id !== BUTLER_ID) }))
+      store.deleteBot(BUTLER_ID)
+      // the sidebar syncs its bots back into the roster on every save, so it has to drop the deleted one itself
+      emit({ kind: 'bot-deleted', botId: BUTLER_ID })
     },
   }
 }

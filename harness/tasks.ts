@@ -2,6 +2,7 @@ import { type HarnessEvent, isUnfinished, type TaskView } from '../shared/bridge
 import type { Limits } from '../shared/limits'
 import { strings } from '../shared/strings'
 import { newId } from '../shared/newId'
+import type { PlatformDelegate } from './delegations'
 import { describeError, NoKeyError } from './describeError'
 import { historyTools } from './historyTools'
 import { libraryItems } from './library'
@@ -32,6 +33,7 @@ interface TaskRunnerOptions {
   emit: (event: HarnessEvent) => void
   deliver: (botId: string, input: EntryInput) => void
   limits: () => Limits
+  platform: PlatformDelegate | null // the platform plugin's delegation runner; null while the plugin is not installed
 }
 
 type NewTask = Pick<Task, 'botId' | 'requestedBy' | 'source' | 'title' | 'flowId' | 'miniAppId' | 'model'> & {
@@ -40,20 +42,28 @@ type NewTask = Pick<Task, 'botId' | 'requestedBy' | 'source' | 'title' | 'flowId
 
 /** Runs tasks in the background, a few at a time; each hands its conclusion to the chat that started it. */
 export function createTaskRunner(options: TaskRunnerOptions) {
-  const { store, workspace, getModel, searchKey, emit, deliver, limits } = options
-  const running = new Map<string, AbortController>()
+  const { store, workspace, getModel, searchKey, emit, deliver, limits, platform } = options
+  interface Running {
+    controller: AbortController
+    timer: ReturnType<typeof setTimeout>
+    deadline: number
+    remainingMs: number
+  }
+  const running = new Map<string, Running>()
   let waiting: string[] = []
   const publish = (botId: string) => emit({ kind: 'tasks', botId, tasks: taskViews(store, botId) })
   for (const task of store.unfinishedTasks()) {
     store.saveTask({ ...task, status: 'interrupted', endedAt: Date.now() })
-    store.append(task.requestedBy, {
-      kind: 'task-result',
-      taskId: task.id,
-      title: task.title,
-      status: 'failed',
-      text: strings().harness.tasks.interrupted,
-      flowId: task.flowId,
-    })
+    if (task.source.kind === 'platform') platform?.taskInterrupted(task)
+    else
+      store.append(task.requestedBy, {
+        kind: 'task-result',
+        taskId: task.id,
+        title: task.title,
+        status: 'failed',
+        text: strings().harness.tasks.interrupted,
+        flowId: task.flowId,
+      })
   }
 
   function start({ brief, ...fields }: NewTask): Task {
@@ -84,15 +94,37 @@ export function createTaskRunner(options: TaskRunnerOptions) {
 
   function launch(task: Task) {
     const controller = new AbortController()
-    running.set(task.id, controller)
-    const timer = setTimeout(() => controller.abort(TIMED_OUT), limits().taskTimeoutMinutes * 60_000)
+    const limitMs = limits().taskTimeoutMinutes * 60_000
+    const entry: Running = {
+      controller,
+      deadline: Date.now() + limitMs,
+      remainingMs: limitMs,
+      timer: setTimeout(() => controller.abort(TIMED_OUT), limitMs),
+    }
+    running.set(task.id, entry)
     work(task, controller.signal)
       .finally(() => {
-        clearTimeout(timer)
+        clearTimeout(entry.timer)
         running.delete(task.id)
         startWaiting()
       })
       .catch((error: unknown) => console.error('task bookkeeping failed:', error))
+  }
+
+  /** 等发起方答复时暂停超时计时：等人的时间不算任务的账，答复回来（或超时）接着算。 */
+  const pauseTimeout = (taskId: string) => {
+    const entry = running.get(taskId)
+    if (!entry) return
+    clearTimeout(entry.timer)
+    entry.remainingMs = Math.max(1_000, entry.deadline - Date.now())
+  }
+
+  const resumeTimeout = (taskId: string) => {
+    const entry = running.get(taskId)
+    if (!entry) return
+    entry.deadline = Date.now() + entry.remainingMs
+    clearTimeout(entry.timer)
+    entry.timer = setTimeout(() => entry.controller.abort(TIMED_OUT), entry.remainingMs)
   }
 
   /** Starts waiting tasks while there is room: when one ends, and when the limit is raised. */
@@ -107,6 +139,7 @@ export function createTaskRunner(options: TaskRunnerOptions) {
       store.saveTask(started)
       publish(started.botId)
       launch(started)
+      platform?.taskStarted(started)
     }
   }
 
@@ -142,12 +175,27 @@ export function createTaskRunner(options: TaskRunnerOptions) {
     const bot = state.bots[task.botId]
     if (!bot) throw new Error(strings().harness.unknownBot(task.botId))
     const mcp = await options.mcp.toolbox(serversOf(bot, options.mcp.configured()))
+    const fromPlatform = task.source.kind === 'platform' ? task.source : undefined
+    const work = workTools({
+      workspace,
+      searchKey,
+      limits: current,
+      onStatus: (text) => updateRunning(task.id, { statusText: text }),
+    })
+    // 平台任务的工具面收窄是自动受理下唯一的硬注入缓解：默认去 run_command / fetch_url
+    const allowed = !(fromPlatform && platform && !platform.commandsAllowedFor(task.botId))
+    const { run_command, fetch_url, ...rest } = work
+    void run_command
+    void fetch_url
+    const tools = allowed ? work : rest
     const [first] = store.range(task.id, 1, 1)
     const brief = first?.kind === 'from-bot' ? first.text : ''
     const from =
       task.source.kind === 'routine'
         ? `例行任务「${task.title}」到点了`
-        : `来自「${state.bots[task.requestedBy]?.name ?? task.requestedBy}」`
+        : task.source.kind === 'platform'
+          ? `来自平台同事「${task.source.fromUserName}」的委派`
+          : `来自「${state.bots[task.requestedBy]?.name ?? task.requestedBy}」`
     return runTurn({
       store,
       botId: task.botId,
@@ -160,16 +208,14 @@ export function createTaskRunner(options: TaskRunnerOptions) {
         mcp.servers,
         bot.flows.find((flow) => flow.id === task.flowId),
         bot.miniApps.find((app) => app.id === task.miniAppId),
+        fromPlatform,
+        allowed,
       ),
       messages: [{ role: 'user', content: `任务说明（${from}）：\n${brief}` }],
       tools: {
         ...mcp.tools,
-        ...workTools({
-          workspace,
-          searchKey,
-          limits: current,
-          onStatus: (text) => updateRunning(task.id, { statusText: text }),
-        }),
+        ...tools,
+        ...platform?.taskTools(task),
         ...historyTools(store, current),
         ...miniAppTools({ botId: task.botId, store, workspace, emit }),
         ...skillTaskTools({ botId: task.botId, skills: options.skills }),
@@ -192,6 +238,7 @@ export function createTaskRunner(options: TaskRunnerOptions) {
     const next = { ...task, ...patch }
     store.saveTask(next)
     publish(next.botId)
+    if (patch.statusText !== undefined) platform?.taskStatus(taskId, patch.statusText)
     return next
   }
 
@@ -199,6 +246,7 @@ export function createTaskRunner(options: TaskRunnerOptions) {
     const failureReason = status === 'failed' ? text : undefined
     const task = updateRunning(taskId, { status, endedAt: Date.now(), failureReason })
     if (!task) return
+    if (task.source.kind === 'platform') return platform?.taskFinished(taskId, status, text)
     const fallbackFrom = run?.fallbackFrom()
     deliver(task.requestedBy, {
       kind: 'task-result',
@@ -216,9 +264,11 @@ export function createTaskRunner(options: TaskRunnerOptions) {
     const task = store.task(taskId)
     if (!task) throw new Error(strings().harness.noRunningTask(taskId))
     if (isUnfinished(task)) {
-      store.saveTask({ ...task, status: 'stopped', endedAt: Date.now() })
+      const stopped: Task = { ...task, status: 'stopped', endedAt: Date.now() }
+      store.saveTask(stopped)
+      platform?.taskStopped(stopped)
       waiting = waiting.filter((id) => id !== taskId)
-      running.get(taskId)?.abort()
+      running.get(taskId)?.controller.abort()
     }
     publish(task.botId)
   }
@@ -226,10 +276,10 @@ export function createTaskRunner(options: TaskRunnerOptions) {
   /** Stops what a bot being deleted still runs or has waiting; its rows go with the bot. */
   function stopBot(botId: string) {
     waiting = waiting.filter((id) => store.task(id)?.botId !== botId)
-    for (const [id, controller] of running) if (store.task(id)?.botId === botId) controller.abort()
+    for (const [id, entry] of running) if (store.task(id)?.botId === botId) entry.controller.abort()
   }
 
-  return { start, startRoutine, stop, stopBot, startWaiting }
+  return { start, startRoutine, stop, stopBot, startWaiting, pauseTimeout, resumeTimeout }
 }
 
 export type TaskRunner = ReturnType<typeof createTaskRunner>

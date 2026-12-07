@@ -2,6 +2,7 @@ import { app } from './zh/app'
 import { backup } from './zh/backup'
 import { bot } from './zh/bot'
 import { chat } from './zh/chat'
+import { console_ } from './zh/console'
 import { common } from './zh/common'
 import { debug } from './zh/debug'
 import { demo } from './zh/demo'
@@ -15,6 +16,7 @@ import { main } from './zh/main'
 import { miniApp } from './zh/miniApp'
 import { models } from './zh/models'
 import { onboarding } from './zh/onboarding'
+import { platform } from './zh/platform'
 import { releases } from './zh/releases'
 import { remote } from './zh/remote'
 import { settings } from './zh/settings'
@@ -30,6 +32,7 @@ export const zh = {
   bot,
   chat,
   common,
+  console: console_,
   debug,
   demo,
   demoApps,
@@ -42,6 +45,7 @@ export const zh = {
   miniApp,
   models,
   onboarding,
+  platform,
   releases,
   remote,
   settings,

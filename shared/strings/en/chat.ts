@@ -10,6 +10,7 @@ export const chat: Strings['chat'] = {
     routineStarted: (name) => `Routine “${name}” started`,
     taskStarted: (title) => `Started task “${title}”`,
     taskStartedFor: (title, name) => `Started task “${title}” for ${name}`,
+    delegationStarted: (title, name) => `Took “${title}”, a delegation from ${name} on the platform: running it`,
     taskDone: (title, ranOn) => `Task “${title}” done${ranOn}`,
     taskFailed: (title, ranOn) => `Task “${title}” failed${ranOn}`,
     ranOnFallback: (model) => ` · ${model} unreachable, used the main model`,

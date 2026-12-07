@@ -5,6 +5,8 @@ import type { Entry, HarnessEvent, NengyongBotBridge } from '../shared/bridge'
 import { BYTES_PER_MB, DEFAULT_LIMITS, type Limits, MESSAGE_MAX_CHARS } from '../shared/limits'
 import type { SidebarState } from '../shared/sidebar'
 import { EMPTY_THREAD, harnessState } from './harnessState'
+import { INITIAL_PLATFORM, platformState, EMPTY_PLATFORM_VIEW } from './platform/platformState'
+import { platformActions, type PlatformActions } from './platform/usePlatform'
 import { ipcErrorMessage } from './ipcErrorMessage'
 import { strings } from '../shared/strings'
 
@@ -17,15 +19,20 @@ interface Options {
   onBotRenamed: (botId: string, name: string) => void
   onBotMoved: (botId: string, section: SectionByName | undefined) => void
   onBotDismissed: (botId: string) => void
+  onBotDeleted: (botId: string) => void
   onEntry: (botId: string, entry: Entry, before: Entry[]) => void // before: that bot's entries until this one
   onBusy: (botId: string, busy: boolean) => void
   onTrace: (botId: string, trace: Trace, before: Trace | undefined) => void // before: the last report of the same run
   onOpenBot: (botId: string) => void
+  onOpenPlatform?: () => void // a platform notification was clicked
+  onPlatformNotice?: (notice: import('../shared/platform/view').PlatformNotice) => void // the island feeds on these too
 }
 
 /** The bots behind the bridge, on the computer and on a device: per-bot threads kept up to date by its events, and saving the sidebar. */
 export function useHarness(bridge: NengyongBotBridge, options: Options) {
   const [threads, dispatch] = useReducer(harnessState, {})
+  const [platformUi, dispatchPlatform] = useReducer(platformState, INITIAL_PLATFORM)
+  const loadedConnection = useRef(false) // 连上后名录/任务板/流程库拉一次
   const [limits, setLimits] = useState(DEFAULT_LIMITS)
   const loaded = useRef(new Set<string>())
   // by botId#seq, the last ignoreAsk call: the next one waits for it, so an undo never reaches the harness before the ignore
@@ -61,6 +68,8 @@ export function useHarness(bridge: NengyongBotBridge, options: Options) {
         return options.onBotMoved(event.botId, event.section)
       case 'bot-dismissed':
         return options.onBotDismissed(event.botId)
+      case 'bot-deleted':
+        return options.onBotDeleted(event.botId)
       case 'open-bot':
         return options.onOpenBot(event.botId)
       case 'error':
@@ -87,6 +96,36 @@ export function useHarness(bridge: NengyongBotBridge, options: Options) {
       case 'update-error':
       case 'backup':
         return
+      // 平台域有自己的 reducer（src/platform/platformState.ts）
+      case 'platform':
+        dispatchPlatform(event)
+        // 刚连上：名录、任务板、流程库各拉一次（事件回调里做副作用是允许的）
+        if (event.view.connection.kind === 'online' && !loadedConnection.current) {
+          loadedConnection.current = true
+          bridge.getDirectory().then(
+            (directory) => dispatchPlatform({ kind: 'directory', directory }),
+            () => undefined,
+          )
+          bridge.getBoard().then(
+            (board) => dispatchPlatform({ kind: 'board', board }),
+            () => undefined,
+          )
+          bridge.getSharedFlows('').then(
+            (flows) => dispatchPlatform({ kind: 'shared-flows', flows }),
+            () => undefined,
+          )
+        }
+        if (event.view.connection.kind !== 'online') loadedConnection.current = false
+        return
+      case 'platform-notice':
+        options.onPlatformNotice?.(event.notice)
+        return dispatchPlatform(event)
+      case 'directory':
+      case 'board':
+      case 'shared-flows':
+        return dispatchPlatform(event)
+      case 'open-platform':
+        return options.onOpenPlatform?.()
       default:
         return event satisfies never
     }
@@ -138,10 +177,16 @@ export function useHarness(bridge: NengyongBotBridge, options: Options) {
       (error) => report(strings().app.failures.readDecisions, error),
     )
     bridge.getLimits().then(setLimits, (error) => report(strings().app.failures.readLimits, error))
+    bridge.getPlatform().then(
+      (view) => dispatchPlatform({ kind: 'platform', view: { ...EMPTY_PLATFORM_VIEW(), ...view } }),
+      () => dispatchPlatform({ kind: 'platform', view: EMPTY_PLATFORM_VIEW() }),
+    )
     return bridge.onEvent((event) => onEvent(event))
   }, [bridge])
 
+  const platform: PlatformActions = platformActions(bridge, platformUi, dispatchPlatform)
   return {
+    platform,
     thread: (botId: string) => threads[botId] ?? EMPTY_THREAD,
     reportFailure,
     limits,

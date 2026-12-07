@@ -85,6 +85,7 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
     onBotRenamed: (id, name) => setSidebar((state) => renameBot(state, id, name)),
     onBotMoved: () => {}, // a phone lists bots without sections
     onBotDismissed: () => {}, // the computer keeps the sidebar; the phone's list catches up when it reloads
+    onBotDeleted: () => {}, // the computer keeps the sidebar; the phone's list catches up when it reloads
     onEntry: (id, entry, before) => {
       if (entry.kind !== 'bot' || id === bot?.id) return
       setUnread((counts) => ({ ...counts, [id]: (counts[id] ?? 0) + 1 }))
@@ -145,6 +146,7 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
                     isPanelOpen={false}
                     onTogglePanel={() => setIsPanelOpen(true)}
                     onIgnoreAsk={(seq, isIgnored) => harness.ignoreAsk(bot.id, seq, isIgnored)}
+                    bridge={bridge}
                   />
                   <IconButton
                     icon="arrowLeft"

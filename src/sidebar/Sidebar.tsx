@@ -31,6 +31,8 @@ interface Props {
   onLayout: (next: SidebarLayout) => void
   onUsage: () => void
   onSettings: () => void
+  platformEntry?: { installed: boolean; unread: number } // undefined: the device and demo sidebars have no platform entry
+  onOpenPlatform: () => void
 }
 
 /** The icon rail and the bot list beside it: the list's width (drag or keyboard), folding it away, and the overlays their parts open. */
@@ -47,6 +49,8 @@ export function Sidebar({
   onLayout,
   onUsage,
   onSettings,
+  platformEntry,
+  onOpenPlatform,
 }: Props) {
   const menus = useSidebarMenus()
   const [creating, setCreating] = useState(false)
@@ -117,6 +121,8 @@ export function Sidebar({
           onToggle={onToggle}
           onUsage={onUsage}
           onSettings={onSettings}
+          platformEntry={platformEntry}
+          onOpenPlatform={onOpenPlatform}
         />
         <AnimatePresence initial={false}>
           {!collapsed && (

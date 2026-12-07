@@ -82,6 +82,35 @@ const bridge: NengyongBotBridge = {
   answerPairing: (requestId, code) => ipcRenderer.invoke('nengyongbot:answerPairing', requestId, code),
   checkForUpdate: () => ipcRenderer.invoke('nengyongbot:checkForUpdate'),
   installUpdate: () => ipcRenderer.invoke('nengyongbot:installUpdate'),
+  // 平台协作：安装后才 meaningful，方法始终存在（未安装时调用会抛可读错误）
+  getPlatform: () => ipcRenderer.invoke('nengyongbot:getPlatform'),
+  installPlatform: () => ipcRenderer.invoke('nengyongbot:installPlatform'),
+  uninstallPlatform: () => ipcRenderer.invoke('nengyongbot:uninstallPlatform'),
+  applyPlatform: (input) => ipcRenderer.invoke('nengyongbot:applyPlatform', input),
+  setExposure: (items) => ipcRenderer.invoke('nengyongbot:setExposure', items),
+  setPlatformPrefs: (prefs) => ipcRenderer.invoke('nengyongbot:setPlatformPrefs', prefs),
+  getDirectory: () => ipcRenderer.invoke('nengyongbot:getDirectory'),
+  getBoard: () => ipcRenderer.invoke('nengyongbot:getBoard'),
+  sendDelegation: (input) => ipcRenderer.invoke('nengyongbot:sendDelegation', input),
+  cancelDelegation: (id) => ipcRenderer.invoke('nengyongbot:cancelDelegation', id),
+  approveDelegation: (id) => ipcRenderer.invoke('nengyongbot:approveDelegation', id),
+  reworkDelegation: (id, note) => ipcRenderer.invoke('nengyongbot:reworkDelegation', id, note),
+  closeDelegation: (id) => ipcRenderer.invoke('nengyongbot:closeDelegation', id),
+  relayDelegation: (id, toUserId, toBotId) => ipcRenderer.invoke('nengyongbot:relayDelegation', id, toUserId, toBotId),
+  answerDelegationConfirmation: (delegationId, confirmationId, answer) =>
+    ipcRenderer.invoke('nengyongbot:answerDelegationConfirmation', delegationId, confirmationId, answer),
+  remindDelegation: (id) => ipcRenderer.invoke('nengyongbot:remindDelegation', id),
+  rejectDelegation: (id, reason) => ipcRenderer.invoke('nengyongbot:rejectDelegation', id, reason),
+  stopDelegation: (id) => ipcRenderer.invoke('nengyongbot:stopDelegation', id),
+  assignDelegation: (id, botId) => ipcRenderer.invoke('nengyongbot:assignDelegation', id, botId),
+  getSharedFlows: (query) => ipcRenderer.invoke('nengyongbot:getSharedFlows', query),
+  getSharedFlow: (id) => ipcRenderer.invoke('nengyongbot:getSharedFlow', id),
+  publishSharedFlow: (botId, localFlowId, dependencyNote) =>
+    ipcRenderer.invoke('nengyongbot:publishSharedFlow', botId, localFlowId, dependencyNote),
+  installSharedFlow: (flowId, version, botId) =>
+    ipcRenderer.invoke('nengyongbot:installSharedFlow', flowId, version, botId),
+  uninstallSharedFlow: (flowId, botId) => ipcRenderer.invoke('nengyongbot:uninstallSharedFlow', flowId, botId),
+  updateSharedFlow: (botId, localFlowId) => ipcRenderer.invoke('nengyongbot:updateSharedFlow', botId, localFlowId),
   onEvent: (cb) => {
     const listener = (_e: IpcRendererEvent, event: HarnessEvent) => cb(event)
     ipcRenderer.on('nengyongbot:event', listener)
