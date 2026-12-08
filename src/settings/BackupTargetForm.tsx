@@ -37,7 +37,7 @@ export function BackupTargetForm({ provider, target, draft, bridge, onBack, onNe
     start?.kind === 'object-storage' ? start.region : known.kind === 'object-storage' ? (known.regions[0] ?? '') : '',
   )
   const [bucket, setBucket] = useState(start?.kind === 'object-storage' ? start.bucket : '')
-  const [folder, setFolder] = useState(start?.folder ?? (known.kind === 'webdav' ? 'NengyongBot' : 'nengyongbot'))
+  const [folder, setFolder] = useState(start?.folder ?? (known.kind === 'webdav' ? known.folder : 'nengyongbot'))
   const [secret, setSecret] = useState(draft?.secret ?? '')
   const [isSecretShown, setIsSecretShown] = useState(false)
   const [isPending, setIsPending] = useState(false)

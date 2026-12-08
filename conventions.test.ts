@@ -38,7 +38,9 @@ it('keeps arbitrary colours, font sizes, radii and shadows out of the components
     .filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx'))
     .filter(
       (file) =>
-        !['BotAvatar.tsx', 'OutfitPiece.tsx', 'ModelLogo.tsx', 'BackupLogo.tsx'].some((name) => file.endsWith(name)),
+        !['BotAvatar.tsx', 'OutfitPiece.tsx', 'ModelLogo.tsx', 'BackupLogo.tsx', 'ConnectorLogo.tsx'].some((name) =>
+          file.endsWith(name),
+        ),
     )
     .filter((file) => !file.startsWith(path.join('src', 'bot', 'desk', '')))
     .flatMap((file) =>

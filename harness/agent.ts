@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import { generateText, type ModelMessage, type ToolSet } from 'ai'
 import type { AttachmentFile } from '../shared/attachment'
 import type { BotModels, Entry, HarnessEvent, Quote } from '../shared/bridge'
-import type { NewBot } from '../shared/bot'
 import { type Compaction, type ContextView, joinSections } from '../shared/debug'
 import { askOf, quotedText } from '../shared/decisions'
 import type { Limits } from '../shared/limits'
@@ -12,12 +11,15 @@ import { latestVersion } from '../shared/miniApp'
 import type { ModelChoice } from '../shared/modelServices'
 import { newId } from '../shared/newId'
 import { saveAttachments } from './attachments'
+import { BUTLER_ID, createButler } from './butler'
 import { chatTools } from './chatTools'
 import { describeContext, GUESSED_TOKENS_PER_CHAR, withMeasure } from './context'
 import { describeError, NoKeyError } from './describeError'
 import { answerDutyOffer, setReview } from './duty'
 import { dutyTools } from './dutyTools'
 import { historyTools } from './historyTools'
+import type { CliTools } from './cliTools'
+import type { CodingAgents } from './codingAgents'
 import type { Mcp } from './mcp'
 import { mcpChatTools } from './mcpTools'
 import { miniAppFolder, miniAppOf } from './miniApps'
@@ -33,15 +35,13 @@ import { adminTools, butlerTools, type PlatformApi } from './platformTools'
 import { createTaskRunner, RECENT_TASKS } from './tasks'
 import { clip } from './textWindow'
 import { entryText, speaker, toMessages } from './transcriptText'
+import { streamingThrottle } from './streamingThrottle'
 import { runTurn } from './turn'
 import type { EntryInput } from './types'
 import { usageOf } from './usage'
 import type { Workspace } from './workspace'
 
 const QUOTE_CHARS = 200 // of a quoted message: enough to tell which one it is; its ref opens the rest
-
-// 平台管家：装插件附带创建的预置 bot，固定 id 才找得到（secretary 同款做法）
-const BUTLER_ID = 'platform-butler'
 
 interface HarnessOptions {
   store: Store
@@ -51,6 +51,8 @@ interface HarnessOptions {
   searchKey: () => string | null
   windowTokensOf: (model: string) => number
   mcp: Mcp
+  codingAgents: CodingAgents
+  cliTools: CliTools
   skills: Skills
   emit: (e: HarnessEvent) => void
   limits: () => Limits // read at the start of every turn and task: a change applies from the next one
@@ -115,6 +117,14 @@ export function createHarness(options: HarnessOptions) {
     : null
   const tasks = createTaskRunner({ ...options, emit, deliver, platform })
   runner.current = tasks
+  const butler = createButler({
+    store,
+    emit,
+    onRemoving: () => {
+      tasks.stopBot(BUTLER_ID)
+      batches.delete(BUTLER_ID)
+    },
+  })
   const tokensPerChar = new Map<string, number>() // per bot, from the API's count of its last turn
   const lineOf = (entry: Entry, botName: string) => `${speaker(entry, store.get(), botName)}：${entryText(entry)}`
 
@@ -158,7 +168,7 @@ export function createHarness(options: HarnessOptions) {
     const main = modelName(getModel())
     const model = bot.model?.model ?? main
     const mcpConfigured = options.mcp.configured()
-    const sections = systemSections(state, store.sidebar(), bot, mcpConfigured, {
+    const sections = systemSections(state, store.sidebar(), bot, mcpConfigured, options.codingAgents.installed(), {
       main,
       chat: bot.model,
       tasks: bot.taskModel,
@@ -236,7 +246,7 @@ export function createHarness(options: HarnessOptions) {
         maxSteps,
         silenceSeconds: limits().modelSilenceSeconds,
         stopSignal: stop.signal,
-        onStreaming: (text) => emit({ kind: 'streaming', botId, text }),
+        onStreaming: streamingThrottle((text) => emit({ kind: 'streaming', botId, text })),
         onEntry: (entry) => emit({ kind: 'entry', botId, entry }),
         onActivity: (activity) => emit({ kind: 'activity', botId, activity }),
         trace: {
@@ -395,6 +405,7 @@ export function createHarness(options: HarnessOptions) {
       store.deleteBot(botId)
     },
     startWaitingTasks: tasks.startWaiting,
+    stopAllTasks: tasks.stopAll,
     botModels,
     /** The main model or the accounts changed: every bot's panel shows what it runs on now. */
     modelsChanged() {
@@ -444,44 +455,16 @@ export function createHarness(options: HarnessOptions) {
       if (store.task(taskId)?.botId !== botId) throw new Error(strings().harness.noRunningTask(taskId))
       tasks.stop(taskId)
     },
+    taskProcess(botId: string, taskId: string) {
+      if (store.task(taskId)?.botId !== botId) throw new Error(strings().harness.unknownTask(taskId))
+      return tasks.process(taskId)
+    },
     platform,
     /** 发起方收到的委派结论走这里：一条 task-result 进发布 bot 的聊天，复用现有投递。 */
     deliverEntry: deliver,
     /** 平台管家：装插件时创建，卸载时移除；预置职责跟着版本走，开机时把没被用户定过的那份换成最新文案。 */
-    createButler() {
-      const purpose = strings().harness.butler.purpose
-      const existing = store.get().bots[BUTLER_ID]
-      if (existing) {
-        // version 1 is the preset itself, in whatever wording ships now; a later version was agreed with the user and stays theirs
-        if (existing.duty.version !== 1 || existing.duty.purpose === purpose) return BUTLER_ID
-        store.updateBot(BUTLER_ID, { duty: { ...existing.duty, purpose } })
-        emit({
-          kind: 'entry',
-          botId: BUTLER_ID,
-          entry: store.append(BUTLER_ID, { kind: 'bot', text: strings().harness.butler.upgraded }),
-        })
-        return BUTLER_ID
-      }
-      const bot: NewBot = { id: BUTLER_ID, name: strings().harness.butler.name, shape: 'bell', color: '#4A8CFF' }
-      store.addBot(bot, strings().harness.butler.purpose)
-      store.updateBot(BUTLER_ID, { duty: { ...store.get().bots[BUTLER_ID].duty, version: 1 } }) // 职责是预置的，不走定职责流程
-      emit({ kind: 'bot-created', bot })
-      emit({
-        kind: 'entry',
-        botId: BUTLER_ID,
-        entry: store.append(BUTLER_ID, { kind: 'bot', text: strings().harness.butler.greeting }),
-      })
-      return BUTLER_ID
-    },
-    removeButler() {
-      if (!store.get().bots[BUTLER_ID]) return
-      runner.current?.stopBot(BUTLER_ID)
-      batches.delete(BUTLER_ID)
-      store.update((s) => ({ ...s, roster: s.roster.filter((id) => id !== BUTLER_ID) }))
-      store.deleteBot(BUTLER_ID)
-      // the sidebar syncs its bots back into the roster on every save, so it has to drop the deleted one itself
-      emit({ kind: 'bot-deleted', botId: BUTLER_ID })
-    },
+    createButler: butler.create,
+    removeButler: butler.remove,
   }
 }
 

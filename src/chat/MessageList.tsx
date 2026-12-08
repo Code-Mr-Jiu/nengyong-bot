@@ -1,19 +1,22 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { useRef, useState } from 'react'
+import { motion } from 'motion/react'
+import { useRef } from 'react'
 import { imageType } from '../../shared/attachment'
 import { plainText } from '../../shared/plainText'
 import { Icon } from '../ui/Icon'
 import { MiniAppCard } from '../miniApp/MiniAppCard'
 import { useNavigation } from '../NavigationContext'
+import { TaskRow } from '../task/TaskRow'
+import { useTasks } from '../TasksContext'
 import { ENTER } from '../ui/motion'
 import { miniAppIdsIn } from '../../shared/miniApp'
 import type { Message } from './chatMessages'
-import { ImagePreview } from './ImagePreview'
 import { Markdown } from './Markdown'
 import { useMentions } from './MentionContext'
 import { MentionText } from './MentionText'
 import { MessageActions } from './MessageActions'
 import { SelectableRow } from './SelectableRow'
+import { SentImages } from './SentImages'
+import { type StreamedReplies, useStreamedReply } from './streamedReplies'
 import { AskLine } from './AskLine'
 import type { NengyongBotBridge } from '../../shared/bridge'
 import { DelegationRequestLine } from './DelegationRequestLine'
@@ -22,6 +25,8 @@ import { strings } from '../../shared/strings'
 
 interface Props {
   messages: Message[]
+  botId: string
+  streamedReplies: StreamedReplies
   bubbleColor?: string // fills the user's bubbles; without one they are ink
   selection: Selection | null // null: not in selection mode
   onQuote: (seq: number, text: string) => void
@@ -61,6 +66,8 @@ function MessageItem({
   bridge,
   message,
   previous,
+  botId,
+  streamedReplies,
   bubbleColor,
   selection,
   onQuote,
@@ -165,6 +172,16 @@ function MessageItem({
         </SelectableRow>
       )
     }
+    case 'streaming':
+      return (
+        <SelectableRow {...row(undefined)} side="start">
+          <div className="rounded-2xl bg-bubble px-3.5 py-2.5 break-words shadow-ring">
+            <StreamedReply replies={streamedReplies} botId={botId} />
+          </div>
+        </SelectableRow>
+      )
+    case 'task':
+      return <StartedTask message={message} enter={enter} />
     case 'ask':
       return (
         <motion.div {...enter} className="my-1 max-w-[min(600px,80%)] self-start">
@@ -180,6 +197,34 @@ function MessageItem({
     default:
       return message satisfies never
   }
+}
+
+/** A task this chat started: its card, live while it runs and opening its live view; its note once it is not known. */
+function StartedTask({
+  message,
+  enter,
+}: {
+  message: Extract<Message, { kind: 'task' }>
+  enter: typeof ENTER | { initial: false }
+}) {
+  const task = useTasks()
+    .tasksOf(message.botId)
+    .find((candidate) => candidate.id === message.taskId)
+  if (!task)
+    return (
+      <motion.div {...enter} className="my-4 max-w-[min(600px,62%)] self-center text-xs text-muted">
+        {message.text}
+      </motion.div>
+    )
+  return (
+    <motion.div {...enter} className="my-2 w-[min(420px,80%)] self-start rounded-xl bg-surface p-1.5 shadow-ring">
+      <TaskRow botId={message.botId} task={task} />
+    </motion.div>
+  )
+}
+
+function StreamedReply({ replies, botId }: { replies: StreamedReplies; botId: string }) {
+  return <Markdown text={useStreamedReply(replies, botId)} />
 }
 
 const CARDS_PER_REPLY = 2
@@ -215,41 +260,27 @@ function QuotedLine({ text }: { text: string }) {
 
 function SentAttachments({ paths }: { paths: string[] }) {
   const { attachmentUrl } = useMentions()
-  const [previewing, setPreviewing] = useState<string | null>(null)
+  const images = paths
+    .filter((path) => imageType(path))
+    .map((path) => ({ src: attachmentUrl(path), name: fileName(path) }))
   return (
-    <ul aria-label={strings().chat.messages.attachments} className="flex flex-wrap justify-end gap-1.5">
-      <AnimatePresence>
-        {previewing && (
-          <ImagePreview
-            key={previewing}
-            src={attachmentUrl(previewing)}
-            name={fileName(previewing)}
-            onClose={() => setPreviewing(null)}
-          />
-        )}
-      </AnimatePresence>
-      {paths.map((path) => {
-        const name = fileName(path)
-        return (
-          <li key={path}>
-            {imageType(path) ? (
-              <button
-                type="button"
-                aria-label={strings().chat.messages.viewImage(name)}
-                onClick={() => setPreviewing(path)}
-                className="block rounded-2xl"
-              >
-                <img src={attachmentUrl(path)} alt={name} className="max-h-60 max-w-[280px] rounded-2xl shadow-ring" />
-              </button>
-            ) : (
-              <span className="flex max-w-[260px] items-center gap-1.5 rounded-2xl bg-surface px-3.5 py-2.5 text-sm shadow-ring">
-                <Icon name="file" size={16} />
-                <span className="truncate">{name}</span>
-              </span>
-            )}
+    <ul aria-label={strings().chat.messages.attachments} className="flex flex-col items-end gap-1.5">
+      {images.length > 0 && (
+        <li>
+          <SentImages images={images} />
+        </li>
+      )}
+      {paths
+        .filter((path) => !imageType(path))
+        .map((path) => (
+          <li
+            key={path}
+            className="flex max-w-[260px] items-center gap-1.5 rounded-2xl bg-surface px-3.5 py-2.5 text-sm shadow-ring"
+          >
+            <Icon name="file" size={16} />
+            <span className="truncate">{fileName(path)}</span>
           </li>
-        )
-      })}
+        ))}
     </ul>
   )
 }

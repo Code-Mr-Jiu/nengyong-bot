@@ -51,6 +51,7 @@ export const DEVICE_METHODS = [
   'setRoutineEnabled',
   'stopReply',
   'stopTask',
+  'taskProcess',
   'ignoreAsk',
   'skillFiles',
   'skillFile',

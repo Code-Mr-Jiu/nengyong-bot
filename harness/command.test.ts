@@ -69,6 +69,16 @@ it(
   2 * TIMEOUT_MS,
 )
 
+it.skipIf(process.platform === 'win32')(
+  'ends what the command left running in the background once it exits',
+  async () => {
+    const pidFile = path.join(dir, 'pid')
+    await runCommand(`nohup sleep 30 > /dev/null 2>&1 & echo $! > ${pidFile}`, dir, 1000, TIMEOUT_MS)
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'))
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow())
+  },
+)
+
 it('does not start a command when the task was already stopped', async () => {
   await expect(runCommand('touch started', dir, 1000, TIMEOUT_MS, AbortSignal.abort())).rejects.toThrow()
   expect(fs.existsSync(path.join(dir, 'started'))).toBe(false)

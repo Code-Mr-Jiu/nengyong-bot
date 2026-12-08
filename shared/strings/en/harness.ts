@@ -3,6 +3,7 @@ import type { Strings } from '../../strings'
 export const harness: Strings['harness'] = {
   unknownBot: (id) => `Unknown bot: ${id}`,
   noRunningTask: (id) => `No running task ${id}`,
+  unknownTask: (id) => `No task with id ${id}`,
   askNotWaiting: 'This no longer waits on you',
   botNotDismissed: 'Let the bot go from the sidebar before deleting it for good',
   chat: {
@@ -104,10 +105,15 @@ export const harness: Strings['harness'] = {
     confirmTimeout:
       'The sender did not answer (timed out): finish what you can and write what was left undecided into the conclusion',
   },
+  codingAgents: {
+    started: (name) => `Handed to ${name}`,
+    action: (name, action) => `${name}: ${action}`,
+  },
   routineNotFound: (id) => `No routine with the id ${id}`,
   library: {
     outside: (path) => `The path is outside the library: ${path}`,
     missing: (path) => `The library has no such file: ${path}`,
+    tooBig: (megabytes) => `Files over ${megabytes} MB can't be edited here, so this wasn't saved`,
   },
   mcp: {
     commandOrUrl: 'Each server needs either a command (a program on this computer) or a url (a remote address)',
@@ -117,6 +123,21 @@ export const harness: Strings['harness'] = {
     notJson: (reason) => `The MCP config is not valid JSON: ${reason}`,
     commandNotFound:
       'Command not found: check it is installed (npx needs Node.js), or write the command as a full path',
+    nameTaken: (name) =>
+      `There is already an MCP server named "${name}": remove it in connectors first, or give the new one another name`,
+    unknownServer: (name) => `There is no MCP server named "${name}"`,
+    brokenFile: (problem) => `The MCP config file cannot be read. Fix it first: ${problem}`,
+    noServers: 'The config has no mcpServers; maybe only part of it was pasted',
+    notRemote: 'Only remote MCP servers need a login',
+    loginFailed: (reason) => `The login did not go through: ${reason}`,
+    loginLost: 'What this login needed was lost; log in again',
+    loginDone: 'Logged in. Go back to Nengyong Bot; you can close this page.',
+    loginFailedPage: 'The login did not go through. Go back to Nengyong Bot and try again.',
+    loginRefused: (reason) => `The server did not let you log in${reason ? `: ${reason}` : ''}`,
+    loginTimedOut: 'The login was not finished within 5 minutes',
+    loginCancelled: 'The login was cancelled',
+    badLoginPage: 'The login page the server gave is not a web address',
+    noKeychain: 'The system keychain is unavailable, so the login cannot be kept',
   },
   store: {
     mainBotDuty:

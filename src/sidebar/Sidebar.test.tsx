@@ -298,6 +298,17 @@ describe('sidebar width', () => {
     expect(localStorage.getItem('nengyongbot:sidebarCollapsed')).toBe('false')
   })
 
+  it('drags the sidebar without updating the app until release', () => {
+    renderDemoApp()
+    const handle = screen.getByRole('separator', { name: '调整侧边栏宽度' })
+    fireEvent.pointerDown(handle, { pointerId: 1, clientX: 288 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 330 })
+    expect(handle).toHaveAttribute('aria-valuenow', '330')
+    expect(localStorage.getItem('nengyongbot:sidebarWidth')).toBe('288')
+    fireEvent.pointerUp(handle, { pointerId: 1 })
+    expect(localStorage.getItem('nengyongbot:sidebarWidth')).toBe('330')
+  })
+
   it('resizes with the keyboard: Home, End and arrows across the rail boundary', () => {
     renderDemoApp()
     const handle = () => screen.getByRole('separator', { name: '调整侧边栏宽度' })

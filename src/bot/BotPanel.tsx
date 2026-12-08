@@ -5,6 +5,8 @@ import type { OutfitId } from '../../shared/outfit'
 import type { Entry, PanelData } from '../../shared/bridge'
 import type { MiniApp } from '../../shared/miniApp'
 import type { Run } from '../miniApp/miniAppRuns'
+import type { TaskRef } from '../NavigationContext'
+import { TaskLive } from '../task/TaskLive'
 import { MiniAppsTab } from '../miniApp/MiniAppsTab'
 import type { IconName } from '../ui/Icon'
 import { Segmented } from '../ui/Segmented'
@@ -20,8 +22,8 @@ interface Props {
   bots: Bot[]
   entries: Entry[] // its chat, for the badge
   panel: PanelData
-  isDebug: boolean // recent tasks are for whoever debugs the bot, hidden otherwise
   tab: PanelTab
+  task: TaskRef | null // shown live in place of the panel, while it is one of this bot's
   ability: Ability // what the Bot 核心 tab shows
   onTab: (tab: PanelTab) => void
   onAbility: (ability: Ability) => void
@@ -30,7 +32,6 @@ interface Props {
   thumbUrl: (app: MiniApp) => string
   onToggleRoutine: (routineId: string, isEnabled: boolean) => void
   onReview?: (isOn: boolean) => void // the weekly review of its duty; absent on a device
-  onStopTask: (taskId: string) => void
   onOpenLibraryItem: (path: string) => void
   onRename?: (name: string) => void // absent: shown, not changed
   onPickLook?: (look: Look) => void
@@ -53,8 +54,8 @@ export function BotPanel({
   bots,
   entries,
   panel,
-  isDebug,
   tab,
+  task,
   ability,
   onTab,
   onAbility,
@@ -63,7 +64,6 @@ export function BotPanel({
   thumbUrl,
   onToggleRoutine,
   onReview,
-  onStopTask,
   onOpenLibraryItem,
   onRename,
   onPickLook,
@@ -73,16 +73,7 @@ export function BotPanel({
   const content = () => {
     switch (tab) {
       case 'feed':
-        return (
-          <FeedTab
-            panel={panel}
-            entries={entries}
-            bots={bots}
-            isDebug={isDebug}
-            onToggleRoutine={onToggleRoutine}
-            onStopTask={onStopTask}
-          />
-        )
+        return <FeedTab botId={bot.id} panel={panel} entries={entries} bots={bots} onToggleRoutine={onToggleRoutine} />
       case 'abilities':
         return (
           <AbilitiesTab
@@ -111,6 +102,21 @@ export function BotPanel({
         return tab satisfies never
     }
   }
+
+  const live = task?.botId === bot.id ? panel.tasks.find((candidate) => candidate.id === task.taskId) : undefined
+  if (live)
+    return (
+      <aside aria-label={strings().bot.panel.details} className="h-full bg-canvas">
+        <TaskLive
+          key={live.id}
+          botId={bot.id}
+          task={live}
+          tasks={panel.tasks}
+          flow={panel.flows.find((flow) => flow.id === live.flowId)}
+          onFill={onFill}
+        />
+      </aside>
+    )
 
   return (
     <aside

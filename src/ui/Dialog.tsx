@@ -1,5 +1,5 @@
 import { motion, PresenceContext } from 'motion/react'
-import { createContext, type ReactNode, useContext, useEffect, useRef } from 'react'
+import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { EASE_SHARP } from './motion'
 import { strings } from '../../shared/strings'
@@ -8,6 +8,7 @@ interface Props {
   labelledBy: string // id of the element holding the title
   onClose: () => void
   className: string // size, background and corners; the rest is the same for every dialog
+  onKeyDown?: (event: KeyboardEvent<HTMLDialogElement>) => void // a click on plain content focuses the dialog itself, so keys land here
   children: ReactNode
 }
 
@@ -24,7 +25,7 @@ const EnclosingPresenceId = createContext<string | null>(null)
  * Native <dialog>: modal focus trap and a backdrop for free. Esc or a click on the backdrop closes it.
  * It zooms in and out while the backdrop fades, so its owner renders it straight inside an AnimatePresence.
  */
-export function Dialog({ labelledBy, onClose, className, children }: Props) {
+export function Dialog({ labelledBy, onClose, className, onKeyDown, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const presence = useContext(PresenceContext)
   const enclosingPresenceId = useContext(EnclosingPresenceId)
@@ -57,6 +58,7 @@ export function Dialog({ labelledBy, onClose, className, children }: Props) {
         data-closing={isClosing || undefined}
         inert={isClosing}
         onClose={onClose}
+        onKeyDown={onKeyDown}
         onCancel={(event) => {
           // Esc would hide the dialog at once; the owner unmounts it instead, after the exit animation
           event.preventDefault()

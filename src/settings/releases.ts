@@ -14,6 +14,9 @@ import skills from './releases/1.0.0-beta.3/skills.webp'
 import decisions from './releases/1.0.0-beta.4/decisions.webp'
 import duty from './releases/1.0.0-beta.4/duty.webp'
 import backup from './releases/1.0.0-beta.5/backup.webp'
+import codingAgent from './releases/1.0.0-beta.6/coding-agent.webp'
+import connectors from './releases/1.0.0-beta.6/connectors.webp'
+import library from './releases/1.0.0-beta.6/library.webp'
 
 export type ReleaseMedia =
   | { kind: 'image'; src: string; alt: string }
@@ -37,6 +40,16 @@ const words = strings().releases
 
 /** Newest first; the first one is the version running now. */
 export const RELEASES: Release[] = [
+  {
+    version: '1.0.0-beta.6',
+    date: '2026-12-05',
+    ...words.versions['1.0.0-beta.6'],
+    highlights: [
+      image(words.highlights.codingAgent, codingAgent),
+      image(words.highlights.connectors, connectors),
+      image(words.highlights.library, library),
+    ],
+  },
   {
     version: '1.0.0-beta.5',
     date: '2026-12-01',

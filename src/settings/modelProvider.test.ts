@@ -17,6 +17,10 @@ it('does not take a version number inside another name for an OpenAI model', () 
   expect(providerOf('qwen3-coder')).toBe('qwen')
 })
 
+it('tells a coding agent by its maker: Claude Code, Codex, Gemini CLI', () => {
+  expect(['Claude Code', 'Codex', 'Gemini CLI'].map(providerOf)).toEqual(['anthropic', 'openai', 'gemini'])
+})
+
 it('knows no maker for a name that gives nothing away', () => {
   expect(providerOf('my-relay-model')).toBeNull()
 })

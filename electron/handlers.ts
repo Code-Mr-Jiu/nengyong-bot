@@ -3,9 +3,19 @@ import { app, type BrowserWindow, shell } from 'electron'
 import { z } from 'zod'
 import { createHarness } from '../harness/agent'
 import { welcome } from '../harness/duty'
-import { libraryFile, libraryItems } from '../harness/library'
+import {
+  LIBRARY_TEXT_MAX_BYTES,
+  libraryFile,
+  libraryItems,
+  libraryVersions,
+  readLibraryFile,
+  saveLibraryFile,
+} from '../harness/library'
 import { createLimits } from '../harness/limits'
-import { createMcp } from '../harness/mcp'
+import { createCliTools } from '../harness/cliTools'
+import { createCodingAgents } from '../harness/codingAgents'
+import { createMcp, serversOf } from '../harness/mcp'
+import { createMcpAuth } from '../harness/mcpAuth'
 import { deleteMiniApp, miniAppHtml, restoreMiniApp, saveMiniAppData } from '../harness/miniApps'
 import { createModelCatalog } from '../harness/modelCatalog'
 import { needsOnboarding, onboard } from '../harness/onboarding'
@@ -19,6 +29,7 @@ import { createWorkspace } from '../harness/workspace'
 import { BotId, MAIN_BOT_ID } from '../shared/bot'
 import {
   type HarnessEvent,
+  type McpConfigView,
   OnboardingChoices,
   type PanelData,
   type NengyongBotBridge,
@@ -36,6 +47,7 @@ import { adoptButlerDefaults } from './butlerDefaults'
 import { LIBRARY_DIR, SKILLS_DIR } from './dataDir'
 import { saveLanguage } from './language'
 import { MiniAppId, Version } from './libraryResponses'
+import { createMcpLoginStore } from './mcpLogins'
 import { createModelServices } from './modelServices'
 import { createPlatformLink } from './platformLink'
 import type { PlatformDelegate } from '../harness/delegations'
@@ -59,6 +71,7 @@ interface Context {
 const RoutineId = z.string().min(1).max(100)
 const AskText = z.string().trim().min(1).max(MESSAGE_MAX_CHARS)
 const LibraryPath = z.string().min(1).max(1000)
+const LibraryText = z.string().max(LIBRARY_TEXT_MAX_BYTES)
 const TaskId = z.string().min(1).max(100)
 const RunId = z.string().min(1).max(100)
 const Seqs = z.array(z.number().int().min(1)).min(1)
@@ -86,8 +99,23 @@ export function createHandlers({ home, dataDir, store, emit, window, onLanguageC
     onDelegationResult: (delegation) => platformApi?.deliverDelegationResult(delegation),
   })
   const limits = createLimits(home)
-  const mcp = createMcp(home, limits.get)
-  app.on('will-quit', () => void mcp.close())
+  const mcpAuth = createMcpAuth({ store: createMcpLoginStore(home), openUrl: (url) => void shell.openExternal(url) })
+  const mcp = createMcp(home, limits.get, mcpAuth)
+  // a roster means the app was used before connectors: the coding agents it found then stay in use
+  const codingAgents = createCodingAgents({ home, isExistingUser: store.get().roster.length > 0 })
+  const cliTools = createCliTools({ home })
+  const withBots = async (view: ReturnType<typeof mcp.view>): Promise<McpConfigView> => {
+    const { problem, servers } = await view
+    const { roster, bots } = store.get()
+    const brains = roster.flatMap((id) => bots[id] ?? [])
+    return {
+      problem,
+      servers: servers.map((server) => ({
+        ...server,
+        bots: brains.filter((bot) => serversOf(bot, mcp.configured()).includes(server.name)).map((bot) => bot.name),
+      })),
+    }
+  }
   const catalog = createModelCatalog()
   const prices = createPrices(home)
   const priceOf = (model: string): ModelPrice => {
@@ -109,6 +137,8 @@ export function createHandlers({ home, dataDir, store, emit, window, onLanguageC
     searchKey: modelServices.searchKey,
     windowTokensOf: catalog.windowTokensOf,
     mcp,
+    codingAgents,
+    cliTools,
     skills,
     platformLink: () => (platformStore.isInstalled() ? platformLink.facade() : null),
     emit: (event) => {
@@ -116,6 +146,10 @@ export function createHandlers({ home, dataDir, store, emit, window, onLanguageC
       notify(event)
     },
     limits: limits.get,
+  })
+  app.on('will-quit', () => {
+    harness.stopAllTasks()
+    void mcp.close()
   })
   const updates = createUpdates(emit)
   const miniAppContext = (botId: unknown) => ({ botId: BotId.parse(botId), store, workspace, emit })
@@ -214,12 +248,24 @@ export function createHandlers({ home, dataDir, store, emit, window, onLanguageC
       const name = path.basename(absolute)
       if (failure) throw new Error(strings().main.library.cannotOpen(name, failure))
     },
+    revealLibraryItem: (file) => shell.showItemInFolder(libraryFile(workspace, LibraryPath.parse(file)).absolute),
+    readLibraryFile: (file) => readLibraryFile(workspace, LibraryPath.parse(file)),
+    saveLibraryFile: (botId, file, content, modifiedAt) =>
+      saveLibraryFile(
+        { store, workspace, emit },
+        BotId.parse(botId),
+        LibraryPath.parse(file),
+        LibraryText.parse(content),
+        z.number().nullable().parse(modifiedAt),
+      ),
+    libraryVersions: (botId, file) => libraryVersions(store, BotId.parse(botId), LibraryPath.parse(file)),
     setRoutineEnabled: (botId, routineId, isEnabled) =>
       patchRoutine(store, emit, BotId.parse(botId), RoutineId.parse(routineId), {
         isEnabled: z.boolean().parse(isEnabled),
       }),
     stopReply: (botId, runId) => harness.stopReply(BotId.parse(botId), RunId.parse(runId)),
     stopTask: (botId, taskId) => harness.stopTask(BotId.parse(botId), TaskId.parse(taskId)),
+    taskProcess: (botId, taskId) => harness.taskProcess(BotId.parse(botId), TaskId.parse(taskId)),
     answerSkillOffer: (botId, offer, names) =>
       harness.answerSkillOffer(BotId.parse(botId), OfferId.parse(offer), SkillName.array().parse(names)),
     answerDutyOffer: (botId, offer, isAccepted, isReviewOn) =>
@@ -267,8 +313,16 @@ export function createHandlers({ home, dataDir, store, emit, window, onLanguageC
     removeAccount: (accountId) => withModelsShown(modelServices.removeAccount(accountId)),
     setChatModel: (choice) => withModelsShown(modelServices.setChatModel(choice)),
     setSearchAccount: (accountId) => modelServices.setSearchAccount(accountId),
-    getMcpConfig: () => mcp.view(),
-    setMcpConfig: (text) => mcp.save(text),
+    getCodingAgents: () => codingAgents.view(),
+    setCodingAgentAdded: (id, isAdded) => codingAgents.setAdded(id, isAdded),
+    getCliTools: () => cliTools.view(),
+    setCliToolAdded: (id, isAdded) => cliTools.setAdded(id, isAdded),
+    getMcpConfig: () => withBots(mcp.view()),
+    addMcpServers: (config) => withBots(mcp.add(config)),
+    removeMcpServer: (name) => withBots(mcp.remove(name)),
+    reconnectMcpServer: (name) => withBots(mcp.reconnect(name)),
+    loginMcpServer: (name) => withBots(mcp.login(name)),
+    cancelMcpLogin: () => mcp.cancelLogin(),
     getLimits: () => limits.get(),
     setLimits: (input) => {
       const saved = limits.save(input)

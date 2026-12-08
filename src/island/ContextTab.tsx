@@ -15,6 +15,7 @@ const KINDS = [
   'skill-answer',
   'duty-answer',
   'ask-ignored',
+  'file-edit',
   'from-bot',
   'routine',
 ] as const

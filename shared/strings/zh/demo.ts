@@ -128,6 +128,10 @@ export const demo = {
   tasks: {
     pr491: 'PR #491 能不能合',
     pr491Status: '第 2/4 步：读 diff',
+    pr491Ask: 'PR #491 能合吗？交给 Claude Code 看一下。',
+    pr491Say: 'diff 改了合并冲突的处理，先看这块有没有测试覆盖。',
+    pr491Tests: '拉下 PR #491 跑一遍测试',
+    pr491TestsSay: '测试全过了，不过合并冲突那块没有测试覆盖。',
     pr487: 'PR #487 能不能合',
     bugDigest: '整理本周 Bug 反馈',
     bugDigestFailure: '连不上 GitHub：等了 30 秒没响应',
@@ -142,6 +146,16 @@ export const demo = {
     feedback: 'feedback/同步相关反馈清单.md',
     settingsShot: 'screenshots/同步设置页截图.png',
     conflictShot: 'screenshots/同步冲突截图.png',
+  },
+  libraryTexts: {
+    export:
+      '{\n  "bot": "小满",\n  "exportedAt": "2026-12-03",\n  "devices": [\n    { "name": "MacBook", "lastSync": "今天 9:12", "pending": 0 },\n    { "name": "iPhone", "lastSync": "昨天 22:40", "pending": 3 }\n  ]\n}\n',
+    syncPlan:
+      '# 同步方案草稿\n\n## 目标\n\n- 手机和电脑上的笔记 **5 秒内**同步\n- 断网时照常编辑，联网后自动合并\n\n## 冲突怎么处理\n\n两边改了同一段时，保留两份，让用户选。\n\n| 情况 | 处理 |\n| --- | --- |\n| 只有一边改了 | 直接合并 |\n| 两边改了不同段 | 自动合并 |\n| 两边改了同一段 | 保留两份，提示用户 |\n',
+    feedback:
+      '# 同步相关反馈清单\n\n1. 手机上改的内容，电脑上要等很久才出现\n2. 冲突提示看不懂，不知道该选哪一份\n3. 希望能看到上次同步的时间\n',
+    releaseNotes:
+      '# v0.8 更新说明\n\n## 新功能\n\n- 资料库里的文件能在应用里看和改\n- 版本历史\n\n## 修复\n\n- 同步偶尔卡住\n',
   },
   bridge: {
     autoReply: '收到，已记录。需要动手的时候，我先跟你确认。',

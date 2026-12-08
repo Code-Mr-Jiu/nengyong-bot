@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { loginShellPath } from './loginShellPath'
+import { loginShellPath } from './loginShellEnv'
 import { clip } from './textWindow'
 
-const IS_WINDOWS = process.platform === 'win32'
+export const IS_WINDOWS = process.platform === 'win32'
 const ENV_NAMES = ['PATH', 'HOME', 'LANG', 'TMPDIR', 'USER']
 // Windows programs fail to start or find their own files without these
 const WINDOWS_ENV_NAMES = [
@@ -71,6 +71,10 @@ export async function runCommand(
       if (output.length <= maxChars) output += chunk
     }
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', collect)
+    // what it left running in the background (`nohup … &`) would outlive the task, and stopping the task would miss it
+    child.on('exit', () => {
+      if (!IS_WINDOWS) killTree(child.pid)
+    })
     child.on('error', reject)
     child.on('close', (code) => {
       signal.removeEventListener('abort', stop)
@@ -101,7 +105,7 @@ function commandEnv(): Record<string, string> {
   )
 }
 
-function killTree(pid: number | undefined) {
+export function killTree(pid: number | undefined, signal: NodeJS.Signals = 'SIGTERM') {
   if (pid === undefined) return
   if (IS_WINDOWS) {
     spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }).on('error', (error) =>
@@ -110,7 +114,7 @@ function killTree(pid: number | undefined) {
     return
   }
   try {
-    process.kill(-pid, 'SIGTERM')
+    process.kill(-pid, signal)
   } catch {
     // the group has already exited
   }

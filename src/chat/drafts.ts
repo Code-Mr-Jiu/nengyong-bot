@@ -17,7 +17,8 @@ const EMPTY_DRAFT: Draft = { text: '', files: [], quote: null, fills: 0 }
 
 /**
  * Every bot's draft, kept above the chat so that closing the chat, as a phone does on its list, keeps it; outside React
- * state, so a keystroke renders only the chat that shows it.
+ * state, and typed text tells no one: the box shows it already, and the chat reads it only when it puts a box up, so a
+ * keystroke renders nothing around the box.
  */
 export function createDrafts() {
   let drafts: Record<string, Draft> = {}
@@ -26,7 +27,9 @@ export function createDrafts() {
     of: (botId: string) => drafts[botId] ?? EMPTY_DRAFT,
     edit(botId: string, change: DraftChange) {
       const current = drafts[botId] ?? EMPTY_DRAFT
-      drafts = { ...drafts, [botId]: { ...current, ...change(current) } }
+      const next = { ...current, ...change(current) }
+      drafts = { ...drafts, [botId]: next }
+      if (next.files === current.files && next.quote === current.quote && next.fills === current.fills) return
       for (const listener of listeners) listener()
     },
     subscribe(listener: () => void) {

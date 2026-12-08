@@ -35,6 +35,7 @@ const context: ContextView = {
       routine: 0,
       'task-result': 0,
       'skill-answer': 0,
+      'file-edit': 0,
       'duty-answer': 0,
       'ask-ignored': 0,
       tool: 0,
@@ -104,6 +105,7 @@ function island(props: Partial<ComponentProps<typeof BotIsland>> = {}, navigatio
     openSkill: vi.fn(),
     openSkillFiles: vi.fn(),
     openMiniApp: vi.fn(),
+    openTask: vi.fn(),
     ...navigation,
   }
   return render(
@@ -112,6 +114,7 @@ function island(props: Partial<ComponentProps<typeof BotIsland>> = {}, navigatio
       bots={[MAIN_BOT]}
       entries={[remembered]}
       tasks={[]}
+      processes={{}}
       flows={[]}
       isBusy={false}
       isDebug
@@ -136,6 +139,7 @@ it('shows how much context the chat sends, in debug mode only', () => {
       bots={[MAIN_BOT]}
       entries={[]}
       tasks={[]}
+      processes={{}}
       flows={[]}
       isBusy={false}
       isDebug={false}
@@ -201,6 +205,7 @@ it('opens on the context again once the turn it was opened on is over', async ()
       bots={[MAIN_BOT]}
       entries={[remembered]}
       tasks={[]}
+      processes={{}}
       flows={[]}
       isBusy={false}
       isDebug
@@ -239,19 +244,23 @@ it('jumps from a turn cut off by its step limit to that turn', async () => {
   expect(screen.getByText(/步数用完/)).toBeInTheDocument()
 })
 
-it('keeps the context in sight while background tasks run', () => {
+it('keeps the context in sight while background tasks run, names the one it runs and opens it from beside it', async () => {
+  const user = userEvent.setup()
+  const openTask = vi.fn()
   const task = {
     id: 't1',
     title: '整理竞品',
     status: 'running' as const,
-    statusText: '',
-    createdAt: 0,
+    statusText: '读网页',
+    createdAt: Date.now(),
     endedAt: null,
     requestedBy: null,
     isRoutine: false,
   }
-  island({ tasks: [task] })
-  expect(screen.getByRole('button', { name: /后台：整理竞品\s*上下文\s*1\.5k/ })).toBeInTheDocument()
+  island({ tasks: [task] }, { openTask })
+  expect(screen.getByRole('button', { name: /上下文\s*1\.5k/ })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /^整理竞品\s*0:0\d$/ }))
+  expect(openTask).toHaveBeenCalledWith({ botId: MAIN_BOT.id, taskId: 't1' })
 })
 
 it('opens a learned flow in the chat of the bot that learned it, whichever chat is open', async () => {
@@ -309,6 +318,7 @@ it('opens on a new ask of its own chat, and lets one of another chat go unseen',
       bots={[MAIN_BOT]}
       entries={[]}
       tasks={[]}
+      processes={{}}
       flows={[]}
       isBusy={false}
       isDebug={false}
@@ -322,4 +332,27 @@ it('opens on a new ask of its own chat, and lets one of another chat go unseen',
   )
   await waitFor(() => expect(screen.queryByRole('button', { name: '忽略' })).not.toBeInTheDocument())
   await waitFor(() => expect(onDismissNotice).toHaveBeenCalledWith(8))
+})
+
+it('counts the tasks it runs, the ones queued and the silent ones, and opens the list of them', async () => {
+  const user = userEvent.setup()
+  const openTask = vi.fn()
+  const now = Date.now()
+  const task = {
+    title: '整理竞品',
+    statusText: '',
+    createdAt: now,
+    heardAt: now,
+    endedAt: null,
+    requestedBy: null,
+    isRoutine: false,
+  }
+  const tasks = [
+    { ...task, id: 't1', status: 'running' as const },
+    { ...task, id: 't2', status: 'running' as const, heardAt: now - 3 * 60_000 },
+    { ...task, id: 't3', status: 'waiting' as const },
+  ]
+  island({ tasks }, { openTask })
+  await user.click(screen.getByRole('button', { name: '2 个在跑 · 1 个排队 · 1 个没动静' }))
+  expect(openTask).toHaveBeenCalledWith(null)
 })

@@ -23,7 +23,7 @@ it('replaces the streamed draft with the committed reply and remembers it as the
     { kind: 'streaming', botId: 'chief', text: '正在' },
     { kind: 'entry', botId: 'chief', entry: reply(1, '好了') },
   ])
-  expect(state.chief).toMatchObject({ streaming: '', preview: '好了' })
+  expect(state.chief).toMatchObject({ isStreaming: false, preview: '好了' })
 })
 
 it('keeps the draft while the user entry of the same turn arrives', () => {
@@ -31,7 +31,15 @@ it('keeps the draft while the user entry of the same turn arrives', () => {
     { kind: 'streaming', botId: 'chief', text: '正在' },
     { kind: 'entry', botId: 'chief', entry: user(1, '你好') },
   ])
-  expect(state.chief.streaming).toBe('正在')
+  expect(state.chief.isStreaming).toBe(true)
+})
+
+it('ends the draft when the streamed text is cleared', () => {
+  const state = run([
+    { kind: 'streaming', botId: 'chief', text: '正在' },
+    { kind: 'streaming', botId: 'chief', text: '' },
+  ])
+  expect(state.chief.isStreaming).toBe(false)
 })
 
 it('tracks progress only while a turn is running', () => {

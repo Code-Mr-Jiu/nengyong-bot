@@ -19,17 +19,28 @@
 
 English · [简体中文](./README.zh-CN.md)
 
-[Getting started](#getting-started) · [Features](#features) · [Security and privacy](#security-and-privacy) · [Known limitations](#known-limitations) · [Development](#development) · [Feedback](#feedback)
+[Sponsors](#sponsors) · [Getting started](#getting-started) · [Features](#features) · [Security and privacy](#security-and-privacy) · [Known limitations](#known-limitations) · [Development](#development) · [Feedback](#feedback)
 
 </div>
 
 Nengyong Bot is a desktop app that runs on your own computer. You keep a team of bots in the sidebar, each with one job. Hands-on work goes to background tasks, scheduled work runs as routines, a way of doing things that worked is saved as a flow, results can become mini apps you can tap, and every conclusion comes back to the chat.
 
-> [!NOTE]
-> **1.0 Beta.** Features and the data format may change; export a backup from Settings · Data before upgrading. During the beta only [issues](https://github.com/zhukunpenglinyutong/nengyong-bot/issues) are accepted, not pull requests. See [Feedback](#feedback).
+---
 
-> [!TIP]
-> **The interface comes in English and Simplified Chinese.** It follows your system language; switch it under Settings · General · Language.
+## Sponsors
+
+<table>
+<tr>
+<td width="210" align="center"><a href="https://hunyuan.tencent.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/sponsors/hunyuan-dark.svg" /><img src="./docs/images/sponsors/hunyuan-light.svg" alt="Tencent Hunyuan" width="184" /></picture></a></td>
+<td><a href="https://hunyuan.tencent.com/"><b>Tencent Hunyuan</b></a> is Tencent's in-house family of large models, with strong Chinese writing, reasoning over complex context and reliable task execution, covering text, image, video and 3D generation.</td>
+</tr>
+<tr>
+<td width="210" align="center"><a href="https://klingai.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/sponsors/kling-dark.svg" /><img src="./docs/images/sponsors/kling-light.svg" alt="Kling AI" width="184" /></picture></a></td>
+<td><a href="https://klingai.com/"><b>Kling AI</b></a> is Kuaishou's AI creative platform, offering native 4K video generation, motion control, start and end frame control, image generation and more.</td>
+</tr>
+</table>
+
+> Want to appear here? For sponsorship, contact [kz298@nau.edu](mailto:kz298@nau.edu?subject=Nengyong%20Bot%20Sponsorship)
 
 ---
 
@@ -69,6 +80,7 @@ The main bot is the chief of staff. Give it a job and it splits the work among t
 <summary>Details</summary>
 
 - Type `@` in the message box to pick a bot from a menu. It is sent as `@name` and the bots recognize it by name. Bots mentioned in a reply show as avatar plus name; click one to open it.
+- Press `↑` in an empty message box to recall this bot's previous user messages, and `↓` to move forward, back to the empty box. A repeated message comes back once, and multiline history switches only at the start or end of the text. Only text is recalled, ready to edit and send; old attachments and quotes are not restored.
 - Messages you send while a bot is replying are queued. When the turn ends, the bot reads them together and replies once.
 - Hover a message and click Reply to quote it. Press and hold a message to select several, then delete them, copy them or turn them into a share image.
 - The black pill at the top of the chat is the island. It shows the bot and its level, switches to the task while one runs, and changes shape briefly when a task ends, another bot replies, a bot levels up or learns a new flow.

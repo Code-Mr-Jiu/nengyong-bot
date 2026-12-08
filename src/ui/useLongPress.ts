@@ -22,8 +22,10 @@ export function useLongPress(onLongPress: () => void) {
     isPressing: press !== null,
     handlers: {
       onPointerDown(event: PointerEvent) {
+        // React bubbles events out of portals, so a press in a dialog opened from inside the element would count
+        const isElsewhere = !(event.target instanceof Node) || !event.currentTarget.contains(event.target)
         const isOnControl = event.target instanceof Element && event.target.closest('a, button')
-        if (event.button !== 0 || isOnControl) return
+        if (event.button !== 0 || isElsewhere || isOnControl) return
         setPress({ id: event.timeStamp, x: event.clientX, y: event.clientY })
       },
       onPointerMove(event: PointerEvent) {

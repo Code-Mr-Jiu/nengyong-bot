@@ -100,7 +100,6 @@ export const bot = {
     resize: '调整详情面板宽度',
     noActivity: '暂无近况',
     inProgress: '进行中',
-    stopTask: (title: string) => `停止任务 ${title}`,
     recentTasks: '最近任务',
     today: '今天',
     routine: '例行',

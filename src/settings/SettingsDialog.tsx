@@ -9,18 +9,18 @@ import { GeneralSettings } from './GeneralSettings'
 import { LimitsSettings } from './LimitsSettings'
 import { ModelSettings } from './ModelSettings'
 import { NengyongKeySettings } from './NengyongKeySettings'
-import appIcon from './appIcon.webp'
+import appIcon from '../appIcon.webp'
 import { ReleaseNotes } from './ReleaseNotes'
 import { RELEASES } from './releases'
-import { ToolsSettings } from './ToolsSettings'
-import type { UpdateProps } from './UpdateCheckRow'
+import { ConnectorsSettings } from './ConnectorsSettings'
+import type { UpdateProps } from './UpdateCheck'
 import { UsageSettings } from './UsageSettings'
 import { strings } from '../../shared/strings'
 
 export type SettingsPage =
   | 'general'
   | 'model'
-  | 'tools'
+  | 'connectors'
   | 'devices'
   | 'data'
   | 'dismissed'
@@ -31,9 +31,8 @@ export type SettingsPage =
 
 const PAGES: { page: Exclude<SettingsPage, 'releases'>; label: string; icon: IconName; isDebugOnly?: boolean }[] = [
   { page: 'general', label: strings().settings.dialog.pages.general, icon: 'gear' },
-  { page: 'nengyongKey', label: strings().settings.dialog.pages.nengyongKey, icon: 'key' },
   { page: 'model', label: strings().settings.dialog.pages.model, icon: 'cube' },
-  { page: 'tools', label: strings().settings.dialog.pages.tools, icon: 'plug' },
+  { page: 'connectors', label: strings().settings.dialog.pages.connectors, icon: 'plug' },
   { page: 'devices', label: strings().settings.dialog.pages.devices, icon: 'phone' },
   { page: 'data', label: strings().settings.dialog.pages.data, icon: 'folder' },
   { page: 'dismissed', label: strings().settings.dialog.pages.dismissed, icon: 'trash' },
@@ -43,7 +42,7 @@ const PAGES: { page: Exclude<SettingsPage, 'releases'>; label: string; icon: Ico
 
 type Props = ComponentProps<typeof ModelSettings> &
   ComponentProps<typeof DataSettings> &
-  ComponentProps<typeof ToolsSettings> &
+  ComponentProps<typeof ConnectorsSettings> &
   ComponentProps<typeof GeneralSettings> &
   ComponentProps<typeof LimitsSettings> &
   ComponentProps<typeof UsageSettings> &
@@ -130,7 +129,7 @@ export function SettingsDialog({
           <GeneralSettings bridge={bridge} preferences={preferences} onPreferencesChange={onPreferencesChange} />
         )}
         {page === 'model' && <ModelSettings bridge={bridge} services={services} onServicesChange={onServicesChange} />}
-        {page === 'tools' && <ToolsSettings bridge={bridge} />}
+        {page === 'connectors' && <ConnectorsSettings bridge={bridge} />}
         {page === 'devices' && <DevicesSettings bridge={bridge} live={devices} />}
         {page === 'data' && <DataSettings bridge={bridge} />}
         {page === 'dismissed' && <DismissedSettings dismissed={dismissed} onRestore={onRestore} onDelete={onDelete} />}

@@ -24,7 +24,14 @@ const SKILL = {
 function renderReply(text: string, openFile = vi.fn(), openSkill = vi.fn()) {
   render(
     <NavigationContext
-      value={{ openBot: vi.fn(), openFlow: vi.fn(), openSkill, openSkillFiles: vi.fn(), openMiniApp: vi.fn() }}
+      value={{
+        openBot: vi.fn(),
+        openFlow: vi.fn(),
+        openSkill,
+        openSkillFiles: vi.fn(),
+        openMiniApp: vi.fn(),
+        openTask: vi.fn(),
+      }}
     >
       <MentionContext
         value={{

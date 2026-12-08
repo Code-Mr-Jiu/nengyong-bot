@@ -24,28 +24,40 @@ export function createWebdavStore(connection: WebdavConnection, password: string
     return response
   }
 
+  const propfind = (url: URL, depth: '0' | '1') =>
+    expect(
+      httpRequest({
+        method: 'PROPFIND',
+        url,
+        headers: { authorization, depth, 'content-type': 'application/xml' },
+        body: PROPFIND_BODY,
+      }),
+      [404],
+    )
+  const namesIn = async (url: URL) => {
+    const { status, body } = await propfind(url, '1')
+    if (status === 404) return []
+    const own = lastSegment(url.pathname)
+    return [...body.toString('utf8').matchAll(/<(?:[\w-]+:)?href>([^<]*)<\/(?:[\w-]+:)?href>/g)]
+      .map((match) => lastSegment(match[1] ?? ''))
+      .filter((name) => name !== '' && name !== own)
+  }
+
   return {
     async check() {
-      // each folder from the address down, then the two of the backups: MKCOL answers 405 for one already there
+      // each folder from the address down: MKCOL answers 405 for one already there, and also where no folder can be made
       const ownFolders = folders.map((_, index) => new URL(folderPath(folders.slice(0, index + 1)), base))
-      for (const url of [...ownFolders, new URL('snapshots/', root), new URL('blobs/', root)])
+      for (const url of ownFolders)
+        await expect(httpRequest({ method: 'MKCOL', url, headers: { authorization } }), [405, 409])
+      // a web page answers MKCOL with 405 too, so only a WebDAV multistatus proves the folder is really there
+      const { status } = await propfind(root, '0')
+      if (status === 404 && (await propfind(base, '0')).status === 404) throw webdavError(404)
+      if (status === 404) throw new Error(strings().backup.errors.noNewFolder(await namesIn(base)))
+      if (status !== 207) throw new Error(strings().backup.errors.notWebdav)
+      for (const url of [new URL('snapshots/', root), new URL('blobs/', root)])
         await expect(httpRequest({ method: 'MKCOL', url, headers: { authorization } }), [405])
     },
-    async list(folder) {
-      const { status, body } = await expect(
-        httpRequest({
-          method: 'PROPFIND',
-          url: urlOf(`${folder}/`),
-          headers: { authorization, depth: '1', 'content-type': 'application/xml' },
-          body: PROPFIND_BODY,
-        }),
-        [404],
-      )
-      if (status === 404) return []
-      return [...body.toString('utf8').matchAll(/<(?:[\w-]+:)?href>([^<]*)<\/(?:[\w-]+:)?href>/g)]
-        .map((match) => lastSegment(match[1] ?? ''))
-        .filter((name) => name !== '' && name !== folder)
-    },
+    list: (folder) => namesIn(urlOf(`${folder}/`)),
     async read(name) {
       const { status, body } = await expect(
         httpRequest({ method: 'GET', url: urlOf(name), headers: { authorization } }),
@@ -95,6 +107,8 @@ function webdavError(status: number): Error {
     case 404:
     case 409:
       return new Error(words.notFound)
+    case 405:
+      return new Error(words.notWebdav)
     case 507:
       return new Error(words.full)
     case 429:

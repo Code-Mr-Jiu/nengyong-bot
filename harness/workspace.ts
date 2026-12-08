@@ -45,6 +45,7 @@ export function createWorkspace(root: string) {
   return {
     root: realRoot,
     resolve,
+    locate,
     has(rel: string) {
       try {
         return fs.statSync(resolve(rel), { throwIfNoEntry: false })?.isFile() ?? false

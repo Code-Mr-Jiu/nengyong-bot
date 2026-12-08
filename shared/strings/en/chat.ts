@@ -21,6 +21,15 @@ export const chat: Strings['chat'] = {
     attachments: 'Attachments',
     image: 'Image',
     viewImage: (name) => `View ${name}`,
+    viewImages: (count) => `View ${count} images`,
+    imageCount: (count) => plural(count, 'image'),
+  },
+  preview: {
+    close: 'Close',
+    previous: 'Previous image',
+    next: 'Next image',
+    thumbnails: 'All images',
+    goTo: (place) => `Image ${place}`,
   },
   view: {
     hidePanel: 'Hide panel',

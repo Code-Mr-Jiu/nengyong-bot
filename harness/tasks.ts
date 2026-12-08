@@ -2,6 +2,9 @@ import { type HarnessEvent, isUnfinished, type TaskView } from '../shared/bridge
 import type { Limits } from '../shared/limits'
 import { strings } from '../shared/strings'
 import { newId } from '../shared/newId'
+import type { CliTools } from './cliTools'
+import type { CodingAgents } from './codingAgents'
+import { codingAgentTools } from './codingAgentTools'
 import type { PlatformDelegate } from './delegations'
 import { describeError, NoKeyError } from './describeError'
 import { historyTools } from './historyTools'
@@ -9,6 +12,8 @@ import { libraryItems } from './library'
 import { type Mcp, serversOf } from './mcp'
 import { miniAppTools } from './miniApps'
 import { taskSystem } from './prompt'
+import { cliChange, partChange } from './taskProcess'
+import { createTaskRecorder } from './taskRecorder'
 import { type ModelChoices, type ModelObject, type RunModel, runModel } from './runModel'
 import type { Skills } from './skills'
 import { skillTaskTools } from './skillTools'
@@ -29,6 +34,8 @@ interface TaskRunnerOptions {
   models: ModelChoices
   searchKey: () => string | null
   mcp: Mcp
+  codingAgents: CodingAgents
+  cliTools: CliTools
   skills: Skills
   emit: (event: HarnessEvent) => void
   deliver: (botId: string, input: EntryInput) => void
@@ -52,6 +59,7 @@ export function createTaskRunner(options: TaskRunnerOptions) {
   const running = new Map<string, Running>()
   let waiting: string[] = []
   const publish = (botId: string) => emit({ kind: 'tasks', botId, tasks: taskViews(store, botId) })
+  const recorder = createTaskRecorder({ store, emit, publish })
   for (const task of store.unfinishedTasks()) {
     store.saveTask({ ...task, status: 'interrupted', endedAt: Date.now() })
     if (task.source.kind === 'platform') platform?.taskInterrupted(task)
@@ -92,39 +100,57 @@ export function createTaskRunner(options: TaskRunnerOptions) {
     start({ botId, requestedBy: botId, source, title, brief, flowId, model })
   }
 
-  function launch(task: Task) {
+  function launch(waited: Task): Task {
     const controller = new AbortController()
+    const startedAt = Date.now()
     const limitMs = limits().taskTimeoutMinutes * 60_000
-    const entry: Running = {
+    const deadline = startedAt + limitMs
+    const task: Task = { ...waited, startedAt, deadline, heardAt: startedAt }
+    const clock: Running = {
       controller,
-      deadline: Date.now() + limitMs,
+      deadline,
       remainingMs: limitMs,
       timer: setTimeout(() => controller.abort(TIMED_OUT), limitMs),
     }
-    running.set(task.id, entry)
-    work(task, controller.signal)
+    running.set(task.id, clock)
+    store.saveTask(task)
+    publish(task.botId)
+    work(task, controller.signal, clock)
       .finally(() => {
-        clearTimeout(entry.timer)
+        clearTimeout(clock.timer)
         running.delete(task.id)
+        recorder.end(task.id)
         startWaiting()
       })
       .catch((error: unknown) => console.error('task bookkeeping failed:', error))
+    return task
+  }
+
+  /** Notes the bot's latest other task that ran in this session, the first time the task's coding agent is on one. */
+  function takeUp(taskId: string, sessionId: string | null) {
+    const task = store.task(taskId)
+    if (!sessionId || task?.status !== 'running' || task.continues) return
+    const earlier = store
+      .tasksOf(task.botId, RECENT_TASKS)
+      .find((other) => other.id !== taskId && other.agent?.sessionId === sessionId)
+    if (earlier) store.saveTask({ ...task, continues: earlier.id })
   }
 
   /** 等发起方答复时暂停超时计时：等人的时间不算任务的账，答复回来（或超时）接着算。 */
   const pauseTimeout = (taskId: string) => {
-    const entry = running.get(taskId)
-    if (!entry) return
-    clearTimeout(entry.timer)
-    entry.remainingMs = Math.max(1_000, entry.deadline - Date.now())
+    const clock = running.get(taskId)
+    if (!clock) return
+    clearTimeout(clock.timer)
+    clock.remainingMs = Math.max(1_000, clock.deadline - Date.now())
   }
 
   const resumeTimeout = (taskId: string) => {
-    const entry = running.get(taskId)
-    if (!entry) return
-    entry.deadline = Date.now() + entry.remainingMs
-    clearTimeout(entry.timer)
-    entry.timer = setTimeout(() => entry.controller.abort(TIMED_OUT), entry.remainingMs)
+    const clock = running.get(taskId)
+    if (!clock) return
+    clock.deadline = Date.now() + clock.remainingMs
+    clearTimeout(clock.timer)
+    clock.timer = setTimeout(() => clock.controller.abort(TIMED_OUT), clock.remainingMs)
+    updateRunning(taskId, { deadline: clock.deadline })
   }
 
   /** Starts waiting tasks while there is room: when one ends, and when the limit is raised. */
@@ -135,20 +161,17 @@ export function createTaskRunner(options: TaskRunnerOptions) {
       waiting = rest
       const task = store.task(id)
       if (task?.status !== 'waiting') continue
-      const started: Task = { ...task, status: 'running' }
-      store.saveTask(started)
-      publish(started.botId)
-      launch(started)
+      const started = launch({ ...task, status: 'running' })
       platform?.taskStarted(started)
     }
   }
 
-  async function work(task: Task, abortSignal: AbortSignal) {
+  async function work(task: Task, abortSignal: AbortSignal, clock: Running) {
     const main = getModel()
     const run = main && runModel(main, task.model, options.models)
     try {
       if (!run) throw new NoKeyError()
-      const { closing, finishReason } = await runTask(task, run, abortSignal)
+      const { closing, finishReason } = await runTask(task, run, abortSignal, clock)
       if (abortSignal.aborted) return endAborted(task.id, abortSignal, run)
       if (finishReason === 'tool-calls') return finish(task.id, 'failed', outOfSteps(task.id), run)
       const hasWords = closing !== undefined && /[\p{L}\p{N}]/u.test(closing.text)
@@ -169,20 +192,18 @@ export function createTaskRunner(options: TaskRunnerOptions) {
     return strings().harness.tasks.outOfSteps(lastStatus)
   }
 
-  async function runTask(task: Task, model: RunModel, abortSignal: AbortSignal) {
+  async function runTask(task: Task, model: RunModel, abortSignal: AbortSignal, clock: Running) {
     const current = limits()
     const state = store.get()
     const bot = state.bots[task.botId]
     if (!bot) throw new Error(strings().harness.unknownBot(task.botId))
     const mcp = await options.mcp.toolbox(serversOf(bot, options.mcp.configured()))
+    const onStatus = (text: string) => updateRunning(task.id, { statusText: text })
+    const codingAgents = await options.codingAgents.found()
+    const cliToolRules = await options.cliTools.rules()
     const fromPlatform = task.source.kind === 'platform' ? task.source : undefined
-    const work = workTools({
-      workspace,
-      searchKey,
-      limits: current,
-      onStatus: (text) => updateRunning(task.id, { statusText: text }),
-    })
-    // 平台任务的工具面收窄是自动受理下唯一的硬注入缓解：默认去 run_command / fetch_url
+    const work = workTools({ workspace, searchKey, limits: current, onStatus, codingAgents })
+    // 平台任务的工具面收窄是自动受理下唯一的硬注入缓解：默认去 run_command / fetch_url，和同样能在用户电脑上执行命令的编程 Agent
     const allowed = !(fromPlatform && platform && !platform.commandsAllowedFor(task.botId))
     const { run_command, fetch_url, ...rest } = work
     void run_command
@@ -206,6 +227,8 @@ export function createTaskRunner(options: TaskRunnerOptions) {
         state,
         bot,
         mcp.servers,
+        allowed ? codingAgents : [],
+        allowed ? cliToolRules : [],
         bot.flows.find((flow) => flow.id === task.flowId),
         bot.miniApps.find((app) => app.id === task.miniAppId),
         fromPlatform,
@@ -215,6 +238,25 @@ export function createTaskRunner(options: TaskRunnerOptions) {
       tools: {
         ...mcp.tools,
         ...tools,
+        ...(allowed
+          ? codingAgentTools({
+              installed: codingAgents,
+              run: options.codingAgents.run,
+              workspace,
+              limits: current,
+              deadline: () => clock.deadline,
+              onStatus,
+              progress: {
+                onAgent: (agent) => {
+                  recorder.setAgent(task.id, agent)
+                  takeUp(task.id, agent.sessionId)
+                },
+                onEvent: (event) => recorder.record(task.id, cliChange(event)),
+                onOutput: () => recorder.record(task.id, null),
+                onEnd: (error) => recorder.record(task.id, { kind: 'tool-end', tool: 'run_coding_agent', error }),
+              },
+            })
+          : {}),
         ...platform?.taskTools(task),
         ...historyTools(store, current),
         ...miniAppTools({ botId: task.botId, store, workspace, emit }),
@@ -223,8 +265,10 @@ export function createTaskRunner(options: TaskRunnerOptions) {
       maxSteps: current.taskSteps,
       silenceSeconds: current.modelSilenceSeconds,
       abortSignal,
+      onPart: (part) => recorder.record(task.id, partChange(part)),
       onEntry: (entry) => {
-        if (entry.kind === 'tool' && entry.name === 'write_file')
+        if (entry.kind === 'bot') recorder.record(task.id, { kind: 'say', text: entry.text, isAgent: false })
+        if (entry.kind === 'tool' && (entry.name === 'write_file' || entry.name === 'edit_file'))
           emit({ kind: 'library', botId: task.botId, library: libraryItems(store, workspace, task.botId) })
       },
       trace: { title: task.title, inputs: [brief], compaction: null },
@@ -260,6 +304,13 @@ export function createTaskRunner(options: TaskRunnerOptions) {
     })
   }
 
+  /** Stops every task as the app quits or restarts: what a task started must not run on without it. */
+  function stopAll() {
+    waiting = []
+    recorder.stop()
+    for (const clock of running.values()) clock.controller.abort()
+  }
+
   function stop(taskId: string) {
     const task = store.task(taskId)
     if (!task) throw new Error(strings().harness.noRunningTask(taskId))
@@ -276,10 +327,20 @@ export function createTaskRunner(options: TaskRunnerOptions) {
   /** Stops what a bot being deleted still runs or has waiting; its rows go with the bot. */
   function stopBot(botId: string) {
     waiting = waiting.filter((id) => store.task(id)?.botId !== botId)
-    for (const [id, entry] of running) if (store.task(id)?.botId === botId) entry.controller.abort()
+    for (const [id, clock] of running) if (store.task(id)?.botId === botId) clock.controller.abort()
   }
 
-  return { start, startRoutine, stop, stopBot, startWaiting, pauseTimeout, resumeTimeout }
+  return {
+    start,
+    startRoutine,
+    stop,
+    stopBot,
+    stopAll,
+    startWaiting,
+    pauseTimeout,
+    resumeTimeout,
+    process: recorder.process,
+  }
 }
 
 export type TaskRunner = ReturnType<typeof createTaskRunner>
@@ -291,6 +352,11 @@ export function taskViews(store: Store, botId: string): TaskView[] {
     status: task.status,
     statusText: task.statusText,
     createdAt: task.createdAt,
+    startedAt: task.startedAt,
+    deadline: task.deadline,
+    heardAt: task.heardAt,
+    agent: task.agent,
+    continues: task.continues,
     endedAt: task.endedAt ?? null,
     requestedBy: task.requestedBy === task.botId ? null : task.requestedBy,
     isRoutine: task.source.kind === 'routine',

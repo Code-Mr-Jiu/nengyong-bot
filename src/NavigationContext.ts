@@ -8,6 +8,13 @@ export interface Navigation {
   openSkill: (botId: string, name: string) => void // in the panel's abilities tab
   openSkillFiles: (target: SkillFilesTarget) => void
   openMiniApp: (miniAppId: string, from: Element) => void // from: what it was opened from, its window grows out of it
+  openTask: (task: TaskRef | null) => void // its live view in the panel's 近况; null: the list of the open bot's tasks
+}
+
+/** A task of some bot: a chat's card may show one another bot runs. */
+export interface TaskRef {
+  botId: string
+  taskId: string
 }
 
 export const NavigationContext = createContext<Navigation | null>(null)

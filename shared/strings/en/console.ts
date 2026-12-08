@@ -270,7 +270,7 @@ export const console_: Strings['console'] = {
     minClientHint: 'Older clients get 426; empty means no floor.',
     allowCommands: 'Allow command tools on platform tasks',
     allowCommandsHint:
-      'Outside instructions start on their own: run_command / fetch_url is the only hard mitigation against prompt injection; once on, it is gone.',
+      'Outside instructions start on their own: run_command / fetch_url / run_coding_agent is the only hard mitigation against prompt injection; once on, it is gone.',
     commandsDefaultOff: 'off by default',
     fileMegabytes: 'Per-file cap',
     filesPerDelegation: 'Files per delegation',

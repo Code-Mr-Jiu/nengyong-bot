@@ -1,13 +1,16 @@
 import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import type { Bot, SectionByName } from '../shared/bot'
 import type { Trace } from '../shared/debug'
-import type { Entry, HarnessEvent, NengyongBotBridge } from '../shared/bridge'
+import type { Entry, HarnessEvent, NengyongBotBridge, TaskView } from '../shared/bridge'
 import { BYTES_PER_MB, DEFAULT_LIMITS, type Limits, MESSAGE_MAX_CHARS } from '../shared/limits'
 import type { SidebarState } from '../shared/sidebar'
 import { EMPTY_THREAD, harnessState } from './harnessState'
+import type { Tasks } from './TasksContext'
 import { INITIAL_PLATFORM, platformState, EMPTY_PLATFORM_VIEW } from './platform/platformState'
 import { platformActions, type PlatformActions } from './platform/usePlatform'
 import { ipcErrorMessage } from './ipcErrorMessage'
+import { createStreamedReplies } from './chat/streamedReplies'
+import { earlierInSession } from './task/earlierInSession'
 import { strings } from '../shared/strings'
 
 interface Options {
@@ -34,7 +37,9 @@ export function useHarness(bridge: NengyongBotBridge, options: Options) {
   const [platformUi, dispatchPlatform] = useReducer(platformState, INITIAL_PLATFORM)
   const loadedConnection = useRef(false) // 连上后名录/任务板/流程库拉一次
   const [limits, setLimits] = useState(DEFAULT_LIMITS)
+  const [streamedReplies] = useState(createStreamedReplies)
   const loaded = useRef(new Set<string>())
+  const processReads = useRef(new Set<string>()) // the tasks whose process was read: the open ones and those they continue
   // by botId#seq, the last ignoreAsk call: the next one waits for it, so an undo never reaches the harness before the ignore
   const ignoreCalls = useRef(new Map<string, Promise<boolean>>())
 
@@ -72,8 +77,14 @@ export function useHarness(bridge: NengyongBotBridge, options: Options) {
         return options.onBotDeleted(event.botId)
       case 'open-bot':
         return options.onOpenBot(event.botId)
-      case 'error':
       case 'streaming':
+        if (streamedReplies.set(event.botId, event.text)) dispatch(event)
+        return
+      case 'tasks':
+        // an open task names the one it continues only once its coding agent has said the session, seconds in
+        readProcesses(event.botId, unreadEarlier(event.tasks))
+        return dispatch(event)
+      case 'error':
       case 'queued':
       case 'activity':
       case 'routines':
@@ -83,7 +94,7 @@ export function useHarness(bridge: NengyongBotBridge, options: Options) {
       case 'mini-apps':
       case 'mini-app-data':
       case 'library':
-      case 'tasks':
+      case 'task-process':
       case 'decisions':
       case 'unignored':
       case 'models':
@@ -184,10 +195,43 @@ export function useHarness(bridge: NengyongBotBridge, options: Options) {
     return bridge.onEvent((event) => onEvent(event))
   }, [bridge])
 
+  function readProcesses(botId: string, taskIds: string[]) {
+    for (const taskId of new Set(taskIds)) {
+      processReads.current.add(taskId)
+      bridge.taskProcess(botId, taskId).then(
+        (process) => process && dispatch({ kind: 'task-process', botId, process }),
+        (error) =>
+          dispatch({ kind: 'error', botId, message: failureOf(strings().app.failures.readTaskProcess, error) }),
+      )
+    }
+  }
+
+  const unreadEarlier = (tasks: TaskView[]) =>
+    tasks
+      .filter(({ id }) => processReads.current.has(id))
+      .flatMap((task) => earlierInSession(tasks, task))
+      .map(({ id }) => id)
+      .filter((id) => !processReads.current.has(id))
+
+  const stopTask = (botId: string, taskId: string) => {
+    bridge
+      .stopTask(botId, taskId)
+      .catch((error) => dispatch({ kind: 'error', botId, message: failureOf(strings().app.failures.stopTask, error) }))
+  }
+
   const platform: PlatformActions = platformActions(bridge, platformUi, dispatchPlatform)
+
   return {
     platform,
     thread: (botId: string) => threads[botId] ?? EMPTY_THREAD,
+    tasks: {
+      tasksOf: (botId) => (threads[botId] ?? EMPTY_THREAD).panel.tasks,
+      processOf: (botId, taskId) => threads[botId]?.processes[taskId],
+      mainModel: (threads[options.activeId] ?? EMPTY_THREAD).panel.models.main,
+      runningLimit: limits.runningTasks,
+      stop: stopTask,
+    } satisfies Tasks,
+    streamedReplies,
     reportFailure,
     limits,
     saveLimits: async (next: Limits) => setLimits(await bridge.setLimits(next)),
@@ -225,14 +269,14 @@ export function useHarness(bridge: NengyongBotBridge, options: Options) {
           dispatch({ kind: 'error', botId, message: failureOf(strings().app.failures.stopReply, error) }),
         )
     },
-    stopTask(botId: string, taskId: string) {
-      bridge.stopTask(botId, taskId).catch((error) =>
-        dispatch({
-          kind: 'error',
-          botId,
-          message: failureOf(strings().app.failures.stopTask, error),
-        }),
-      )
+    /**
+     * Reads what a task and the ones before it in its coding agent session did so far, for its live view; events keep
+     * a running one up to date after that.
+     */
+    loadProcess(botId: string, taskId: string) {
+      const tasks = (threads[botId] ?? EMPTY_THREAD).panel.tasks
+      const task = tasks.find(({ id }) => id === taskId)
+      readProcesses(botId, [...(task ? earlierInSession(tasks, task).map(({ id }) => id) : []), taskId])
     },
     deleteMessages(botId: string, seqs: number[]) {
       bridge.deleteMessages(botId, seqs).then(

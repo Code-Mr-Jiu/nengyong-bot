@@ -13,7 +13,7 @@ export type Provider =
 const PATTERNS: [Provider, RegExp][] = [
   ['deepseek', /deepseek/],
   ['anthropic', /claude/],
-  ['openai', /(^|\/)(gpt|chatgpt|o\d)(\b|-)|openai/],
+  ['openai', /(^|\/)(gpt|chatgpt|o\d)(\b|-)|openai|codex/],
   ['gemini', /gemini/],
   ['qwen', /qwen|qwq/],
   ['kimi', /kimi|moonshot/],

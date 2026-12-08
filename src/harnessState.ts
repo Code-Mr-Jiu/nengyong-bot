@@ -1,6 +1,7 @@
 import type { Activity, Entry, HarnessEvent, PanelData, TasksAndRoutines } from '../shared/bridge'
 import type { ContextView, Trace } from '../shared/debug'
 import { dutyOf } from '../shared/duty'
+import type { TaskProcess } from '../shared/taskProcess'
 
 const MAX_TASK_TRACES = 5 // the chat's own run is always kept
 
@@ -9,7 +10,7 @@ export type Threads = Record<string, Thread>
 
 export interface Thread {
   entries: Entry[]
-  streaming: string // the reply being streamed right now
+  isStreaming: boolean // a reply is being streamed right now; its text is in StreamedReplies, so a token renders only its bubble
   queued: string[] // sent while a turn runs; the next turn reads them
   error?: string
   progress?: Progress // set while a turn is running
@@ -19,6 +20,7 @@ export interface Thread {
   context: ContextView | null // what its chat sends the model, for debug mode
   traces: Trace[] // its last chat turn and its latest tasks, newest first, for debug mode
   miniAppData: Record<string, MiniAppData> // by mini app id: the latest data a task put in, for its open window
+  processes: Record<string, TaskProcess> // by task id: what its tasks did step by step, once read or reported
 }
 
 /** New data a task put in a mini app, stamped with when: a window posts each one to its page once. */
@@ -73,7 +75,7 @@ export type ThreadEvent =
 
 export const EMPTY_THREAD: Thread = {
   entries: [],
-  streaming: '',
+  isStreaming: false,
   queued: [],
   preview: '',
   panel: {
@@ -89,6 +91,7 @@ export const EMPTY_THREAD: Thread = {
   context: null,
   traces: [],
   miniAppData: {},
+  processes: {},
 }
 
 export function harnessState(state: Threads, event: ThreadEvent): Threads {
@@ -97,10 +100,10 @@ export function harnessState(state: Threads, event: ThreadEvent): Threads {
       const entries = merge(threadOf(state, event.botId).entries, [event.entry])
       if (event.entry.kind !== 'bot') return patch(state, event.botId, { entries })
       // the committed reply replaces the streamed draft in the same render, so the bubble does not blink
-      return patch(state, event.botId, { entries, streaming: '', preview: event.entry.text })
+      return patch(state, event.botId, { entries, isStreaming: false, preview: event.entry.text })
     }
     case 'streaming':
-      return patch(state, event.botId, { streaming: event.text })
+      return patch(state, event.botId, { isStreaming: event.text !== '' })
     case 'queued':
       return patch(state, event.botId, { queued: event.texts })
     case 'busy': {
@@ -156,6 +159,10 @@ export function harnessState(state: Threads, event: ThreadEvent): Threads {
       return patch(state, event.botId, { panel: { ...threadOf(state, event.botId).panel, library: event.library } })
     case 'tasks':
       return patch(state, event.botId, { panel: { ...threadOf(state, event.botId).panel, tasks: event.tasks } })
+    case 'task-process': {
+      const { processes } = threadOf(state, event.botId)
+      return patch(state, event.botId, { processes: { ...processes, [event.process.taskId]: event.process } })
+    }
     case 'decisions':
       return patch(state, event.botId, { decisions: event.count })
     case 'models':

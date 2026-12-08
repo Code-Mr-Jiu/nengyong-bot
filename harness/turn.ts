@@ -1,4 +1,4 @@
-import { type FinishReason, type ModelMessage, stepCountIs, streamText, type ToolSet } from 'ai'
+import { type FinishReason, type ModelMessage, stepCountIs, streamText, type TextStreamPart, type ToolSet } from 'ai'
 import { z } from 'zod'
 import type { Activity, Entry } from '../shared/bridge'
 import type { Trace } from '../shared/debug'
@@ -25,6 +25,7 @@ interface TurnOptions {
   onStreaming?: (text: string) => void
   onEntry?: (entry: Entry) => void
   onActivity?: (activity: Activity) => void
+  onPart?: (part: TextStreamPart<ToolSet>) => void // every part of the stream as it comes, before it is recorded
   trace: TraceStart
   onTrace: (trace: Trace) => void // at the start, after every recorded part but the streamed text, and at the end
 }
@@ -89,6 +90,7 @@ export async function runTurn(options: TurnOptions): Promise<{ closing?: Paragra
       include: { rawChunks: true },
     })
     for await (const part of result.fullStream) {
+      options.onPart?.(part)
       const next = traceWith(trace, part, Date.now())
       if (next !== trace && part.type !== 'text-delta') options.onTrace(next)
       trace = next

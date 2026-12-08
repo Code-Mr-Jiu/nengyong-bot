@@ -5,6 +5,7 @@ import { type Entry, isUnfinished, type TaskView } from '../../shared/bridge'
 import type { ContextView, Trace } from '../../shared/debug'
 import type { Decision } from '../../shared/decisions'
 import type { Flow } from '../../shared/flow'
+import type { TaskProcess } from '../../shared/taskProcess'
 import { askTitle } from '../askLabels'
 import type { Decisions } from '../useDecisions'
 import { useAutoDismiss } from '../ui/useAutoDismiss'
@@ -44,6 +45,7 @@ interface Props {
   bots: Bot[]
   entries: Entry[]
   tasks: TaskView[]
+  processes: Record<string, TaskProcess> // by task id: what its tasks did, for the one it runs
   flows: Flow[]
   isBusy: boolean // a turn of its chat is running
   isDebug: boolean // shows the context, the runs and the changes; see DebugCard
@@ -75,6 +77,7 @@ export function BotIsland(props: Props) {
     bots,
     entries,
     tasks,
+    processes,
     flows,
     isBusy,
     isDebug,
@@ -208,7 +211,17 @@ export function BotIsland(props: Props) {
     if (running.length)
       return withTail({
         key: 'tasks',
-        content: <TasksRow bot={bot} trust={trust} tasks={running} fill={fill} onClick={expand} />,
+        content: (
+          <TasksRow
+            bot={bot}
+            trust={trust}
+            tasks={running}
+            processOf={(taskId) => processes[taskId]}
+            fill={fill}
+            onClick={expand}
+            onOpen={(taskId) => navigation.openTask(taskId ? { botId: bot.id, taskId } : null)}
+          />
+        ),
       })
     return withTail({ key: 'idle', content: <IdleRow bot={bot} trust={trust} fill={fill} onClick={expand} /> })
   }

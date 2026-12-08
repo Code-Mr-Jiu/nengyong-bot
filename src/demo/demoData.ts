@@ -5,6 +5,7 @@ import { type Duty, type DutyPlan, dutyOf } from '../../shared/duty'
 import type { Flow } from '../../shared/flow'
 import type { SidebarState } from '../../shared/sidebar'
 import { DEMO_MINI_APP_BOT, DEMO_MINI_APP_TRANSCRIPT, DEMO_MINI_APPS } from './demoMiniApps'
+import { DEMO_AGENT_TASK, DEMO_TESTED_TASK } from './demoProcesses'
 import { strings } from '../../shared/strings'
 
 const words = strings().demo
@@ -91,7 +92,15 @@ const RELEASE_TRANSCRIPT = transcript([
   [DAY_MINUTES + 25, 'bot', words.release.notesDone],
   [DAY_MINUTES + 3, 'user', words.release.keepDoing],
   [DAY_MINUTES, 'bot', words.release.flowSaved],
-])
+  [2, 'user', words.tasks.pr491Ask],
+]).concat({
+  seq: 6,
+  at: loadedAt - MINUTE_MS,
+  kind: 'tool',
+  name: 'start_task',
+  input: { title: words.tasks.pr491 },
+  output: { taskId: DEMO_AGENT_TASK.id },
+})
 
 export const DEMO_TRANSCRIPTS: Record<string, Entry[]> = {
   [MAIN_BOT.id]: CHIEF_TRANSCRIPT,
@@ -263,15 +272,32 @@ export const DEMO_PANELS: Record<string, PanelData> = {
     library: [{ kind: 'doc', path: 'release/v0.8.md', writtenAt: daysAgo(1) }],
     tasks: [
       {
-        id: 'pr-491',
+        id: DEMO_AGENT_TASK.id,
         title: words.tasks.pr491,
         status: 'running',
         statusText: words.tasks.pr491Status,
-        createdAt: Date.now() - 60_000,
+        createdAt: DEMO_AGENT_TASK.startedAt,
+        startedAt: DEMO_AGENT_TASK.startedAt,
+        heardAt: Date.now(),
+        deadline: DEMO_AGENT_TASK.startedAt + 30 * MINUTE_MS,
+        agent: DEMO_AGENT_TASK.agent,
+        continues: DEMO_AGENT_TASK.continues,
         endedAt: null,
         requestedBy: null,
         isRoutine: false,
         flowId: PRE_MERGE_FLOW.id,
+      },
+      {
+        id: DEMO_TESTED_TASK.id,
+        title: words.tasks.pr491Tests,
+        status: 'done',
+        statusText: '',
+        createdAt: DEMO_TESTED_TASK.startedAt,
+        startedAt: DEMO_TESTED_TASK.startedAt,
+        agent: DEMO_TESTED_TASK.agent,
+        endedAt: DEMO_TESTED_TASK.endedAt,
+        requestedBy: null,
+        isRoutine: false,
       },
       {
         id: 'pr-487',
@@ -381,6 +407,8 @@ export const DEMO_PANELS: Record<string, PanelData> = {
         status: 'running',
         statusText: words.tasks.syncPlanStatus,
         createdAt: Date.now() - 3 * 60_000,
+        startedAt: Date.now() - 3 * 60_000,
+        heardAt: Date.now(),
         endedAt: null,
         requestedBy: null,
         isRoutine: false,

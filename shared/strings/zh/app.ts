@@ -30,6 +30,7 @@ export const app = {
     readModelServices: '读取模型服务失败',
     readPreviews: '读取最近回复失败',
     readTasks: '读取任务和例行任务失败',
+    readTaskProcess: '读取任务的过程失败',
     readDecisions: '读取等你决定的事失败',
     readLimits: '读取精细化配置失败',
     switchRoutine: '切换例行任务失败',

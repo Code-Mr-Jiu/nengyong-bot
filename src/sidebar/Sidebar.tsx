@@ -35,7 +35,7 @@ interface Props {
   onOpenPlatform: () => void
 }
 
-/** The icon rail and the bot list beside it: the list's width (drag or keyboard), folding it away, and the overlays their parts open. */
+/** The icon rail and the bot list beside it: the list's width (dragged live here and handed to the app on release, or keyboard), folding it away, and the overlays their parts open. */
 export function Sidebar({
   activeId,
   collapsed,
@@ -63,31 +63,39 @@ export function Sidebar({
     onSelect(id)
   }
 
-  const dragStart = useRef<{ x: number; width: number } | null>(null)
-  const [dragging, setDragging] = useState(false)
+  const dragStart = useRef<{ x: number; width: number; layout: SidebarLayout } | null>(null)
+  const [live, setLive] = useState<SidebarLayout | null>(null)
+  const isCollapsed = live ? live.collapsed : collapsed
+  const shownWidth = live && !live.collapsed ? live.width : width
   // keep the collapse/expand morph animated even mid-drag; plain width changes follow the pointer instantly
   const [morphing, setMorphing] = useState(false)
-  const [prevCollapsed, setPrevCollapsed] = useState(collapsed)
-  if (prevCollapsed !== collapsed) {
-    setPrevCollapsed(collapsed)
+  const [prevCollapsed, setPrevCollapsed] = useState(isCollapsed)
+  if (prevCollapsed !== isCollapsed) {
+    setPrevCollapsed(isCollapsed)
     setMorphing(true)
   }
 
-  const listWidth = collapsed ? 0 : width
+  const listWidth = isCollapsed ? 0 : shownWidth
 
   const startDrag = (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault() // no text selection while dragging
     e.currentTarget.setPointerCapture?.(e.pointerId)
-    dragStart.current = { x: e.clientX, width: listWidth }
-    setDragging(true)
+    const layout: SidebarLayout = collapsed ? { collapsed } : { collapsed, width }
+    dragStart.current = { x: e.clientX, width: listWidth, layout }
+    setLive(layout)
   }
   const drag = (e: PointerEvent<HTMLDivElement>) => {
     const start = dragStart.current
-    if (start) onLayout(resolveDrag(collapsed, start.width + e.clientX - start.x))
+    if (!start) return
+    const layout = resolveDrag(start.layout.collapsed, start.width + e.clientX - start.x)
+    dragStart.current = { ...start, layout }
+    setLive(layout)
   }
   const endDrag = () => {
+    const start = dragStart.current
     dragStart.current = null
-    setDragging(false)
+    setLive(null)
+    if (start) onLayout(start.layout)
   }
   const nudge = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
@@ -116,7 +124,7 @@ export function Sidebar({
     >
       <aside data-sidebar className="relative flex shrink-0 border-r border-line bg-side">
         <SidebarRail
-          collapsed={collapsed}
+          collapsed={isCollapsed}
           isMac={isMac}
           onToggle={onToggle}
           onUsage={onUsage}
@@ -125,13 +133,13 @@ export function Sidebar({
           onOpenPlatform={onOpenPlatform}
         />
         <AnimatePresence initial={false}>
-          {!collapsed && (
+          {!isCollapsed && (
             // clip here, not on the aside, so the resize handle can straddle the border
             <motion.div
               initial={{ width: 0 }}
-              animate={{ width }}
+              animate={{ width: shownWidth }}
               exit={{ width: 0, transition: PANEL_TRANSITION }}
-              transition={dragging && !morphing ? { duration: 0 } : PANEL_TRANSITION}
+              transition={live && !morphing ? { duration: 0 } : PANEL_TRANSITION}
               onAnimationComplete={() => setMorphing(false)}
               className="h-full overflow-hidden"
             >
@@ -139,7 +147,7 @@ export function Sidebar({
               {/* the list's frame starts under the 60px top bar: on recent macOS the window buttons reach across the rail's edge */}
               <div
                 className="relative h-full before:pointer-events-none before:absolute before:inset-x-0 before:top-[60px] before:bottom-0 before:border-t before:border-l before:border-line"
-                style={{ width }}
+                style={{ width: shownWidth }}
               >
                 <SidebarList onCreate={() => setCreating(true)} />
               </div>
@@ -158,6 +166,7 @@ export function Sidebar({
           onPointerMove={drag}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
+          onLostPointerCapture={endDrag}
           onKeyDown={nudge}
           // 12px invisible hit area centered on the border; a 2px accent line only on keyboard focus
           className="group absolute inset-y-0 -right-1.5 z-10 w-3 cursor-col-resize touch-none outline-none"

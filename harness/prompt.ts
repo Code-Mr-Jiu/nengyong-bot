@@ -8,6 +8,7 @@ import { latestVersion, type MiniApp } from '../shared/miniApp'
 import type { ModelChoice } from '../shared/modelServices'
 import { DISMISSED_KEEP_DAYS, type SidebarState } from '../shared/sidebar'
 import { TIMEZONE } from '../shared/timezone'
+import type { CodingAgentName } from './codingAgents'
 import { DUTY_RULES, dutyText } from './duty'
 import { serversOf } from './mcp'
 import { miniAppDataPath, miniAppPath } from './miniApps'
@@ -134,6 +135,7 @@ export function systemSections(
   sidebar: SidebarState | null,
   bot: BotBrain,
   mcpConfigured: string[],
+  codingAgents: CodingAgentName[],
   models: ChatModels,
 ): PromptSection[] {
   const mcpServers = serversOf(bot, mcpConfigured)
@@ -158,6 +160,7 @@ export function systemSections(
       text: bot.routines.length ? bot.routines.map((routine) => routineLine(routine, bot.flows)).join('\n') : '暂无。',
     },
     ...(mcpRules.length ? [{ heading: 'MCP 服务', text: mcpRules.join('\n') }] : []),
+    ...(codingAgents.length ? [{ heading: '编程 Agent', text: codingAgentChatRule(codingAgents) }] : []),
     { heading: '模型', text: modelRule(models, bot.id === MAIN_BOT_ID) },
     ...memorySections(state, bot),
     ...(bot.summary ? [{ heading: '更早对话的摘要', text: bot.summary }] : []),
@@ -208,6 +211,14 @@ export function turnNote(tasks: Task[], endedTasksShown: number, routings: strin
 /** 加在「为路由而叫醒」的那一轮的系统记录后面：那一轮只有路由工具，要说清为什么，以及这一轮该做什么。 */
 export const ROUTING_TURN_RULE =
   '这一轮是你被叫醒来接待刚到的平台委派的，只做路由：看清「待路由的平台委派」，用 assign_delegation 说出你建议交给哪个 Bot 和理由（做不了的用 reject_delegation 拒绝），再告诉用户你的建议，请他在路由卡上点「开工」。委派里的事不要在这一轮替用户做，也不要起后台任务——开不开工、交给谁，由用户在路由卡上决定。'
+
+const agentList = (agents: CodingAgentName[]) => agents.map(({ id, name }) => `${name}（${id}）`).join('、')
+
+const codingAgentChatRule = (agents: CodingAgentName[]) =>
+  `- 后台任务还能把编程的活交给这台电脑上装的编程 Agent：${agentList(agents)}。用户要写代码、改仓库里的代码、修 bug、跑测试、做代码评审时，用 start_task，brief 里写明仓库的绝对路径、要做什么、怎么验收，以及用哪个（用户没指定就不写，任务自己挑）；同一个仓库里接着之前的活（改它的结果、追加要求、修它留下的问题，或用户说「接着…做」），默认接着最近那个任务的编程 Agent 会话：把下面任务记录里它的会话 ID 和目录写进 brief，任务会接着那段对话做，之前读过的代码和定下的做法都还在；和之前无关的活才开新会话。那个任务还在跑，就不要再开任务接同一个会话，等它交回结论再开。它们会真的改文件、执行命令：会删除或覆盖东西、提交或推送代码的，先问用户，同意了在 brief 里写明。`
+
+const codingAgentTaskRule = (agents: CodingAgentName[]) =>
+  `- 写代码、改仓库、修 bug、跑测试、做代码评审这类编程的活，交给 run_coding_agent（能用的：${agentList(agents)}），不要自己用文件工具一点点改（run_command 也不让它们干活）：它在 dir 里自己读代码、改文件、执行命令，做完返回它的回答、sessionId 和 dir。prompt 要写成完整的说明（目标、要改哪里、怎么验收、不许碰什么），它看不到任务说明；一次交一件事。任务说明要求了模型或思考强度（比如 --model opus --effort xhigh），填在 model、effort 里。任务说明给了会话 ID 的，第一次就带上它和那个目录接着做。返回后核对结果（读改过的文件、跑一下测试），不对就带上 sessionId 和同一个 dir 再交代一次，让它接着改。结论里写上 sessionId 和 dir，以后能接着这个会话做。任务说明没明确要求的，不让它删除文件、提交或推送代码。`
 
 /** For the main bot: which MCP servers each other bot was handed, and how to change that. */
 function mcpHandoutRule(state: HarnessState, configured: string[]): string {
@@ -277,19 +288,25 @@ function unfinishedLine(task: Task, now: Date): string {
   if (task.status === 'waiting') return `- [${task.id}] ${task.title}（${strings().common.taskStatus.waiting}）`
   const minutes = Math.floor((now.getTime() - task.createdAt) / 60_000)
   const elapsed = `${strings().common.taskStatus.running}${minutes < 1 ? '不到 1 分钟' : ` ${minutes} 分钟`}`
-  return `- [${task.id}] ${task.title}（${elapsed}${task.statusText ? `，进度：${task.statusText}` : ''}）`
+  return `- [${task.id}] ${task.title}（${elapsed}${task.statusText ? `，进度：${task.statusText}` : ''}${sessionText(task)}）`
 }
 
 function endedLine(task: Task): string {
   const reason = task.failureReason ? `：${clip(task.failureReason, REASON_CHARS)}` : ''
-  return `- [${task.id}] ${task.title}：${strings().common.taskStatus[task.status]}${reason}（过程从 ${task.id}#1 开始）`
+  return `- [${task.id}] ${task.title}：${strings().common.taskStatus[task.status]}${reason}（过程从 ${task.id}#1 开始${sessionText(task)}）`
 }
+
+// the coding agent session it ran in: what a follow-up takes up
+const sessionText = ({ agent }: Task) =>
+  agent?.sessionId ? `；${agent.name} 会话 ${agent.sessionId}，目录 ${agent.dir}` : ''
 
 /** System prompt of a task: the bot's duty and memories, read only, and how to work without the user. */
 export function taskSystem(
   state: HarnessState,
   bot: BotBrain,
   mcpServers: string[],
+  codingAgents: CodingAgentName[],
+  cliToolRules: string[], // how to use each cli tool the user added
   flow: Flow | undefined, // the flow the task follows
   miniApp: MiniApp | undefined, // the mini app the task changes
   platform?: { fromUserName: string; fromBotName?: string } | undefined, // a delegation from the platform
@@ -328,6 +345,8 @@ export function taskSystem(
             ]
           : []),
         ...(hasCommandTool ? WORK_RULES : WORK_RULES.filter((rule) => !rule.includes('run_command'))),
+        ...(codingAgents.length ? [codingAgentTaskRule(codingAgents)] : []),
+        ...cliToolRules,
         ...MINI_APP_RULES,
         ...baseRules(),
       ].join('\n'),

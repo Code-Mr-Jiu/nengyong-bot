@@ -102,7 +102,6 @@ export const bot: Strings['bot'] = {
     resize: 'Resize the details panel',
     noActivity: 'No activity yet',
     inProgress: 'In progress',
-    stopTask: (title) => `Stop task ${title}`,
     recentTasks: 'Recent tasks',
     today: 'Today',
     routine: 'Routine',

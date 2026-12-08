@@ -17,6 +17,7 @@ import type { DirectoryView } from './platform/directory'
 import type { SharedFlow, SharedFlowDetail } from './platform/sharedFlow'
 import type { SidebarState } from './sidebar'
 import type { SkillFileView, SkillOffer, SkillRef, SkillUploadKind, SkillView } from './skill'
+import type { TaskAgent, TaskProcess } from './taskProcess'
 import type { Price, UsageView } from './usage'
 
 /** The contract between the Electron main process (harness) and the renderer. */
@@ -52,6 +53,12 @@ export interface NengyongBotBridge {
   setDebug: (isOn: boolean) => Promise<void> // context and trace events are sent only while debug mode is on
   setRoutineEnabled: (botId: string, routineId: string, isEnabled: boolean) => Promise<void>
   openLibraryItem: (path: string) => Promise<void> // relative to the library, or absolute inside it
+  revealLibraryItem: (path: string) => Promise<void> // shows it in Finder
+  readLibraryFile: (path: string) => Promise<LibraryFile> // for the library dialog
+  // the user's edit, as botId's: written only if the file is still as read at `modifiedAt`; null overwrites whatever is
+  // there now. botId's chat records it, so the bot knows on its next turn
+  saveLibraryFile: (botId: string, path: string, content: string, modifiedAt: number | null) => Promise<LibrarySave>
+  libraryVersions: (botId: string, path: string) => Promise<LibraryVersion[]> // what botId and the user wrote to it, oldest first
   // the user's answer to an install card in botId's chat: the skills to install, none to turn it down; throws a
   // readable reason once the card has expired
   answerSkillOffer: (botId: string, offer: string, names: string[]) => Promise<void>
@@ -72,6 +79,7 @@ export interface NengyongBotBridge {
   revealSkill: (botId: string, name: string) => Promise<void> // shows its folder in Finder
   stopReply: (botId: string, runId: string) => Promise<void> // only while that turn still runs; what it wrote so far stays
   stopTask: (botId: string, taskId: string) => Promise<void> // only a task this bot runs
+  taskProcess: (botId: string, taskId: string) => Promise<TaskProcess | null> // what it has done so far; null before its first step
   getSidebar: () => Promise<SidebarState | null> // null until the first save
   needsOnboarding: () => Promise<boolean> // the onboarding has not run yet: it comes first, even over saved data
   saveSidebar: (sidebar: SidebarState) => Promise<NewBot[]> // returns bots the harness created that the sidebar has not shown yet
@@ -100,8 +108,17 @@ export interface NengyongBotBridge {
   removeAccount: (accountId: string) => Promise<ModelServicesView> // whatever used it is turned off
   setChatModel: (choice: ModelChoice) => Promise<ModelServicesView>
   setSearchAccount: (accountId: string | null) => Promise<ModelServicesView> // null turns web search off
+  getCodingAgents: () => Promise<CodingAgentView[]> // looks on this computer again on every call
+  setCodingAgentAdded: (id: string, isAdded: boolean) => Promise<CodingAgentView[]> // only added ones are offered to tasks
+  getCliTools: () => Promise<CliToolView[]> // looks on this computer again on every call
+  setCliToolAdded: (id: string, isAdded: boolean) => Promise<CliToolView[]> // only added ones are in the prompt of tasks
   getMcpConfig: () => Promise<McpConfigView> // waits until every server has connected or failed
-  setMcpConfig: (text: string) => Promise<McpConfigView> // reconnects every server; throws a readable reason when the text is not a valid config
+  // config: servers in Claude Desktop's mcpServers format, added or replacing those of the same name; throws a readable reason when it is not valid
+  addMcpServers: (config: string) => Promise<McpConfigView>
+  removeMcpServer: (name: string) => Promise<McpConfigView>
+  reconnectMcpServer: (name: string) => Promise<McpConfigView>
+  loginMcpServer: (name: string) => Promise<McpConfigView> // opens its login page in the browser and waits for the user to come back
+  cancelMcpLogin: () => Promise<void>
   getLimits: () => Promise<Limits>
   setLimits: (limits: Limits) => Promise<Limits> // applies from the next turn or task; waiting tasks start if more may run
   usage: () => Promise<UsageView> // the 用量 page: model calls of the last USAGE_DAYS days, priced as they are read
@@ -232,6 +249,9 @@ export const Entry = z.discriminatedUnion('kind', [
   }),
   // the user ignored the ask at seq `ask` of this chat: it no longer waits on them, and the bot is not woken for it
   z.object({ ...stamp, kind: z.literal('ask-ignored'), ask: z.number().int() }),
+  // the user saved a file of the library in the app: its whole text after; the bot is not woken, it reads this next turn
+  // content: absent where the chat is read as history; only the version history reads it
+  z.object({ ...stamp, kind: z.literal('file-edit'), path: z.string(), content: z.string().optional() }),
   z.object({
     ...stamp,
     kind: z.literal('tool'),
@@ -268,6 +288,7 @@ export type HarnessEvent =
   | { kind: 'mini-app-data'; botId: string; miniAppId: string; data: unknown; dataAt: number } // a task put new data in
   | { kind: 'library'; botId: string; library: LibraryItem[] }
   | { kind: 'tasks'; botId: string; tasks: TaskView[] }
+  | { kind: 'task-process'; botId: string; process: TaskProcess } // a task of this bot took a step, about once a second at most
   | { kind: 'decisions'; botId: string; count: number } // an ask in its chat came or was answered
   | { kind: 'unignored'; botId: string; seq: number } // the user took back ignoring the ask at seq: its record is gone
   | { kind: 'models'; botId: string; models: BotModels } // it switched its chat model, or the main model changed
@@ -312,12 +333,34 @@ export interface LibraryItem {
   writtenAt: number
 }
 
+/** One file of the library as the library dialog opens it. */
+export interface LibraryFile {
+  path: string // relative to the library
+  text: string | null // null when it is not text, or too big to edit here
+  modifiedAt: number // on disk, in ms: saving compares it to tell whether something else wrote the file meanwhile
+}
+
+/** saved: written, and the file as it is now; changed: something else wrote the file since it was read, nothing was written. */
+export type LibrarySave = { kind: 'saved'; file: LibraryFile; writtenAt: number } | { kind: 'changed' }
+
+/** A text the file had: written by the bot (a task's writes and edits count once) or saved by the user. */
+export interface LibraryVersion {
+  at: number
+  isByUser: boolean
+  content: string
+}
+
 export interface TaskView {
   id: string
   title: string
   status: TaskStatus
   statusText: string
   createdAt: number
+  startedAt?: number // when it left the queue and began; absent while it waits, and on tasks from before it was recorded
+  deadline?: number // when it times out, from when it began
+  heardAt?: number // its last sign of life while it runs: output from its model or its coding agent
+  agent?: TaskAgent // the coding agent it handed work to last; absent when it did the work itself
+  continues?: string // the task of the same bot whose coding agent session it took up
   endedAt: number | null
   requestedBy: string | null // null when the bot started the task itself
   isRoutine: boolean
@@ -381,19 +424,29 @@ export interface PanelData {
   models: BotModels
 }
 
-/** The local MCP servers as the user wrote them (Claude Desktop's mcpServers format), and how connecting to each went. */
+/** A coding agent CLI the app can hand work to (Claude Code, Codex…), whether this computer has it, and whether the user added it. */
+export type CodingAgentView =
+  | { kind: 'installed'; id: string; name: string; version: string; path: string; isAdded: boolean }
+  | { kind: 'missing'; id: string; name: string }
+
+/** A cli tool tasks can run with run_command (ego lite's ego-browser…), whether this computer has it, and whether the user added it. */
+export type CliToolView = CodingAgentView
+
+/** The MCP servers of the config and how connecting to each went; why the config file could not be read, if it could not. */
 export interface McpConfigView {
-  text: string
+  problem: string | null
   servers: McpServerView[]
 }
-export type McpServerView =
+/** One server: how it is doing, its entry as the user wrote it, and the names of the bots whose tasks may use it. */
+export type McpServerView = McpServerStatus & { config: string; bots: string[] }
+export type McpServerStatus =
   | { kind: 'ready'; name: string; tools: McpToolView[] }
   | { kind: 'failed'; name: string; message: string }
+  | { kind: 'needsLogin'; name: string }
 export interface McpToolView {
   name: string
   description?: string
 }
-export const EMPTY_MCP_CONFIG = '{\n  "mcpServers": {}\n}\n'
 
 export const ADDRESS_MAX = 20
 const MAX_HIRES = 5

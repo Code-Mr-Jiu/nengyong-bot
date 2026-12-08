@@ -79,6 +79,7 @@ const NO_ENTRIES: Record<Entry['kind'], number> = {
   'skill-answer': 0,
   'duty-answer': 0,
   'ask-ignored': 0,
+  'file-edit': 0,
   tool: 0,
 }
 

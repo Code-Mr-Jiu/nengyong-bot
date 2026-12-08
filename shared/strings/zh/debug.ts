@@ -20,6 +20,7 @@ export const debug = {
       'skill-answer': '技能确认',
       'duty-answer': '职责确认',
       'ask-ignored': '忽略记录',
+      'file-edit': '改了资料库',
       'from-bot': '委托',
       routine: '例行任务',
     },

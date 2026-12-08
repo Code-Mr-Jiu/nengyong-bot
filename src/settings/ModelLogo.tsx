@@ -3,12 +3,19 @@ import type { ServiceId } from '../../shared/modelServices'
 import { Icon } from '../ui/Icon'
 import { type Provider, providerOf } from './modelProvider'
 
-/** The mark of a model's maker, told from its name; a model nobody recognises gets a plain cube. */
-export function ModelLogo({ model }: { model: string }) {
+/**
+ * The mark of a model's maker, told from its name, in a round badge; a model nobody recognises gets a plain cube. A
+ * coding agent is told by its name the same way: Claude Code, Codex, Gemini CLI.
+ */
+export function ModelLogo({ model, size = 32 }: { model: string; size?: number }) {
   const provider = providerOf(model)
   return (
-    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-bubble text-ink">
-      {provider ? <Mark brand={provider} size={16} /> : <Icon name="cube" size={16} />}
+    <span
+      aria-hidden="true"
+      style={{ width: size, height: size }}
+      className="grid shrink-0 place-items-center rounded-full bg-bubble text-ink"
+    >
+      {provider ? <Mark brand={provider} size={size / 2} /> : <Icon name="cube" size={size / 2} />}
     </span>
   )
 }

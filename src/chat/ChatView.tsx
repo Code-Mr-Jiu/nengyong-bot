@@ -23,7 +23,7 @@ import { type Decisions, useDecisions } from '../useDecisions'
 import { useKeyDown } from '../ui/useKeyDown'
 import { useNow } from '../ui/useNow'
 import { useStickToBottom } from '../ui/useStickToBottom'
-import { chatMessages } from './chatMessages'
+import { chatMessages, type Message } from './chatMessages'
 import { Composer } from './Composer'
 import { MentionContext } from './MentionContext'
 import { MessageList } from './MessageList'
@@ -31,12 +31,14 @@ import { SelectBar } from './SelectBar'
 import { selectableMessages, selectionOf } from './selection'
 import { ShareDialog } from './ShareDialog'
 import { type DraftChange, type Drafts, fillWith, useDraft } from './drafts'
+import type { StreamedReplies } from './streamedReplies'
 import { strings } from '../../shared/strings'
 
 interface Props {
   bot: Bot
   sidebar: SidebarState // its bots resolve [name](bot:id) mentions in replies; an @ in the message box offers them
   thread: Thread
+  streamedReplies: StreamedReplies
   bubbleColor?: string // fills the user's bubbles; without one they are ink
   sendKey: SendKey
   attachmentUrl: (path: string) => string
@@ -66,6 +68,7 @@ export function ChatView({
   bot,
   sidebar,
   thread,
+  streamedReplies,
   bubbleColor,
   sendKey,
   attachmentUrl,
@@ -108,7 +111,9 @@ export function ChatView({
   const progress = progressOf(thread)
   const last = messages.at(-1)
   const suggestions = last?.kind === 'bot' ? last.suggestions : undefined
-  const running = thread.panel.tasks.filter(isUnfinished)
+  const carded = new Set(messages.flatMap((message) => (message.kind === 'task' ? [message.taskId] : [])))
+  // the ones it started from here show on their cards; the rest: a routine's, and ones other bots asked for
+  const running = thread.panel.tasks.filter((task) => isUnfinished(task) && !carded.has(task.id))
   const selectable = selectableMessages(messages)
   const picked = selection ? selectable.filter((message) => selection.seqs.includes(message.seq)) : []
   const pickedSeqs = picked.map((message) => message.seq)
@@ -215,6 +220,8 @@ export function ChatView({
             <MessageList
               key={bot.id}
               messages={messages}
+              botId={bot.id}
+              streamedReplies={streamedReplies}
               bubbleColor={bubbleColor}
               selection={selection}
               onQuote={startQuote}
@@ -261,6 +268,7 @@ export function ChatView({
         <Composer
           key={`${bot.id}:${draft.fills}`}
           initialDraft={draft.text}
+          history={sentTexts(messages)}
           placeholder={draft.quote ? words.replyPlaceholder : words.messagePlaceholder(bot.name)}
           quote={draft.quote ? plainText(draft.quote.text) : undefined}
           viewing={viewing && <ViewingMiniApp app={viewing} />}
@@ -312,6 +320,17 @@ export function ChatView({
       </AnimatePresence>
     </main>
   )
+}
+
+/** What the user wrote in this chat, oldest first, for Up in the message box to bring back; a repeat in a row counts once. */
+function sentTexts(messages: Message[]): string[] {
+  return messages
+    .flatMap((message) =>
+      ((message.kind === 'user' && !message.sentBy) || message.kind === 'queued') && message.text.trim()
+        ? [message.text]
+        : [],
+    )
+    .filter((text, index, texts) => text !== texts[index - 1])
 }
 
 /** Things to try under the onboarding's greeting: picking one puts it in the message box, it is not sent. */

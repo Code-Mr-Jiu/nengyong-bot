@@ -1,19 +1,21 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { type ReactNode, useState } from 'react'
 import { PANEL_TRANSITION } from '../ui/motion'
-import { type LivePanel, PanelResizer } from './PanelResizer'
+import { useWindowWidth } from '../ui/useWindowWidth'
+import { type LivePanel, PanelResizer, panelMaxWidth } from './PanelResizer'
 
 interface Props {
   isOpen: boolean
   width: number
-  maxWidth: number
+  sidebarWidth: number // the rail and the list beside it, which the panel leaves room for
   onCommit: (width: number) => void
   onClose: () => void
   children: ReactNode
 }
 
-/** The frame around the right panel: its open/close morph and its width, which follows the resize handle live. */
-export function PanelFrame({ isOpen, width: storedWidth, maxWidth, onCommit, onClose, children }: Props) {
+/** The frame around the right panel: its open/close morph and its width, which follows the resize handle and the window live. */
+export function PanelFrame({ isOpen, width: storedWidth, sidebarWidth, onCommit, onClose, children }: Props) {
+  const maxWidth = panelMaxWidth(useWindowWidth(), sidebarWidth)
   const width = Math.min(storedWidth, maxWidth)
   const [live, setLive] = useState<LivePanel | null>(null)
   const isClosing = live?.isClosing ?? false

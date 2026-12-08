@@ -80,7 +80,8 @@ Nengyong Bot 默认是个人桌面助手：Bot 在本机运行，聊天记录存
 
 | 文件 | 改动 |
 | --- | --- |
-| `harness/agent.ts` | `HarnessOptions.platformLink`（可选）：插件没装时它返回 `null`。平台管家在此创建与移除；新增一种只有路由工具的聊天轮次，用来接待刚到的委派 |
+| `harness/agent.ts` | `HarnessOptions.platformLink`（可选）：插件没装时它返回 `null`。新增一种只有路由工具的聊天轮次，用来接待刚到的委派 |
+| `harness/butler.ts` | 平台管家的创建与移除；harness 对外的 `createButler` / `removeButler` 在这里 |
 | `harness/tasks.ts` | `TaskRunnerOptions.platform`：`source` 为 `platform` 的任务把状态与结论交给平台，其余任务走原路径；任务超时计时可以暂停与恢复 |
 | `harness/types.ts` | `Task.source` 多一种 `platform`（带委派 id 与发起人） |
 | `harness/prompt.ts` | 任务提示词末尾可加一段「这条任务来自平台」；聊天每轮末尾的系统记录可多一节「待路由的平台委派」 |

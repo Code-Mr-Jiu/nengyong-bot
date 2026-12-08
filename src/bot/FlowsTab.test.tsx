@@ -60,7 +60,8 @@ it('opens the flow a running task or a routine follows from the feed', async () 
   const { user } = await openReleaseBot()
   await user.click(screen.getByRole('button', { name: '展开面板' }))
   const running = within(panel()).getByRole('list', { name: '进行中' })
-  await user.click(within(running).getByRole('button', { name: '按 PR 合并前检查' }))
+  await user.click(within(running).getByRole('button', { name: '查看任务 PR #491 能不能合' }))
+  await user.click(within(panel()).getByRole('button', { name: '按 PR 合并前检查' }))
   expect(within(panel()).getByRole('heading', { name: 'PR 合并前检查' })).toBeInTheDocument()
 
   await user.click(within(panel()).getByRole('button', { name: '返回流程列表' }))
@@ -79,7 +80,7 @@ it('says on the island when the bot learns a flow, and opens it in the panel fro
 it('points from the opened island to the flows the bot knows, outside debug mode', async () => {
   localStorage.setItem('nengyongbot:preferences', JSON.stringify({ isDebug: false }))
   const { user } = await openReleaseBot()
-  await user.click(await screen.findByRole('button', { name: /发版助理\s*后台/ }))
+  await user.click(await screen.findByRole('button', { name: /^发版助理$/ }))
   await user.click(screen.getByRole('button', { name: /会 2 个流程/ }))
   expect(within(panel()).getByRole('list', { name: '流程' })).toBeInTheDocument()
 })

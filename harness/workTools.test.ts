@@ -1,0 +1,38 @@
+// @vitest-environment node
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { expect, it } from 'vitest'
+import { DEFAULT_LIMITS } from '../shared/limits'
+import type { CodingAgentName } from './codingAgents'
+import { workTools } from './workTools'
+import { createWorkspace } from './workspace'
+
+const CLAUDE = { id: 'claude', name: 'Claude Code', canSetEffort: true }
+const CODEX = { id: 'codex', name: 'Codex', canSetEffort: true }
+// a shell function by an agent's name: refused, or run without starting any agent
+const FAKE_CODEX = 'codex() { echo ran; }; codex exec -'
+
+function runCommand(codingAgents: CodingAgentName[]) {
+  const workspace = createWorkspace(fs.mkdtempSync(path.join(os.tmpdir(), 'work-tools-')))
+  const tools = workTools({
+    workspace,
+    searchKey: () => null,
+    limits: DEFAULT_LIMITS,
+    onStatus: () => {},
+    codingAgents,
+  })
+  const execute = tools.run_command.execute
+  if (!execute) throw new Error('run_command has no execute')
+  return (command: string) => execute({ command }, { toolCallId: 't', messages: [], context: {} })
+}
+
+it('refuses to run an installed coding agent, and tells how to hand it the work instead', async () => {
+  await expect(runCommand([CLAUDE, CODEX])(FAKE_CODEX)).rejects.toThrow(
+    '把这件活交给 run_coding_agent（agent 填 codex），任务说明要求的模型和思考强度填在它的 model、effort 里',
+  )
+})
+
+it('runs a command by the name of an agent that is not installed here like any other', async () => {
+  expect(await runCommand([CLAUDE])(FAKE_CODEX)).toContain('ran')
+})

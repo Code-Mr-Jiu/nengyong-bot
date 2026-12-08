@@ -17,6 +17,15 @@ export const chat = {
     attachments: '附件',
     image: '图片',
     viewImage: (name: string) => `查看 ${name}`,
+    viewImages: (count: number) => `查看 ${count} 张图片`,
+    imageCount: (count: number) => `${count} 张`,
+  },
+  preview: {
+    close: '关闭',
+    previous: '上一张',
+    next: '下一张',
+    thumbnails: '所有图片',
+    goTo: (place: number) => `第 ${place} 张`,
   },
   view: {
     hidePanel: '收起面板',

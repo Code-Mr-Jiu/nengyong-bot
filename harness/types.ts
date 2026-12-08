@@ -7,6 +7,7 @@ import { listOf } from '../shared/listOf'
 import { MiniApp } from '../shared/miniApp'
 import { ModelChoice } from '../shared/modelServices'
 import { Skill } from '../shared/skill'
+import { TaskAgent } from '../shared/taskProcess'
 import type { TokenCounts } from '../shared/usage'
 import { Routine } from './routines'
 
@@ -76,6 +77,11 @@ export const Task = z.object({
   status: TaskStatus,
   statusText: orDefault(z.string(), ''),
   createdAt: z.number(),
+  startedAt: z.number().optional(), // when it left the queue and began
+  deadline: z.number().optional(), // when it times out, set as it begins
+  heardAt: z.number().optional(), // its last sign of life while it runs: output from its model or its coding agent
+  agent: TaskAgent.optional(), // the coding agent it handed work to last
+  continues: z.string().optional(), // the task whose coding agent session it took up
   endedAt: z.number().optional(),
   failureReason: z.string().optional(),
   flowId: z.string().optional(), // the flow of its bot it follows

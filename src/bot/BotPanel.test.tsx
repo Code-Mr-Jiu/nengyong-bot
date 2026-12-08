@@ -45,34 +45,29 @@ it('shows which models the bot works with, read only, and how to change them', a
   expect(within(panel).getByText(/想换模型，直接跟它说/)).toBeInTheDocument()
 })
 
-it('shows a running task with its progress, and stops it', async () => {
-  const { user, panel } = await openChiefPanel({ isDebug: true })
+it('opens a running task live from the feed, stops it after confirming, and lists it under recent tasks', async () => {
+  const { user, panel } = await openChiefPanel()
   const running = within(panel).getByRole('list', { name: '进行中' })
-  expect(within(running).getByText('写同步方案草稿')).toBeInTheDocument()
   expect(within(running).getByText(/对比三种冲突处理办法/)).toBeInTheDocument()
-  await user.click(within(running).getByRole('button', { name: '停止任务 写同步方案草稿' }))
+  await user.click(within(running).getByRole('button', { name: '查看任务 写同步方案草稿' }))
+  const live = within(panel).getByRole('region', { name: '写同步方案草稿' })
+  await user.click(within(live).getByRole('button', { name: '停下' }))
+  expect(within(live).getByText('停下 Nengyong Bot？已经写的文件会留着。')).toBeInTheDocument()
+  await user.click(within(live).getByRole('button', { name: '停下' }))
+  expect(await within(live).findAllByText('已停下')).not.toHaveLength(0)
+  await user.click(within(live).getByRole('button', { name: '近况' }))
   expect(within(panel).queryByRole('list', { name: '进行中' })).not.toBeInTheDocument()
   const recent = within(panel).getByRole('list', { name: '最近任务' })
   expect(rowOf(recent, '写同步方案草稿').getByRole('img', { name: '已停止' })).toBeInTheDocument()
 })
 
-it('hides recent tasks until debug mode is turned on in the settings', async () => {
-  const { user, panel } = await openChiefPanel({ isDebug: false })
-  expect(within(panel).queryByRole('list', { name: '最近任务' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: '设置' }))
-  await user.click(screen.getByRole('button', { name: '通用' }))
-  await user.click(screen.getByRole('switch', { name: '调试模式' }))
-  await user.click(screen.getByRole('button', { name: '关闭' }))
-  expect(within(panel).getByRole('list', { name: '最近任务' })).toBeInTheDocument()
-})
-
 it('lists recent tasks with how they ended, who asked for them and whether a routine started them', async () => {
-  const { panel } = await openChiefPanel({ isDebug: true })
+  const { panel } = await openChiefPanel({ isDebug: false })
   const recent = within(panel).getByRole('list', { name: '最近任务' })
   expect(rowOf(recent, '本周进度汇总').getByRole('img', { name: '完成' })).toBeInTheDocument()
-  expect(rowOf(recent, '本周进度汇总').getByText('例行')).toBeInTheDocument()
+  expect(rowOf(recent, '本周进度汇总').getByText(/^例行 · /)).toBeInTheDocument()
   expect(rowOf(recent, '核对报销发票').getByRole('img', { name: '失败' })).toBeInTheDocument()
-  expect(rowOf(recent, '核对报销发票').getByText('来自 秘书Bot')).toBeInTheDocument()
+  expect(rowOf(recent, '核对报销发票').getByText(/^来自 秘书Bot · /)).toBeInTheDocument()
 })
 
 function rowOf(list: HTMLElement, title: string) {
@@ -91,15 +86,6 @@ const openSecretaryPanel = async () => {
   await openSecretaryPanelWith(user)
   return user
 }
-
-it('reports why a library file could not be opened', async () => {
-  const { user } = renderDemoApp()
-  await user.click(screen.getByRole('button', { name: '展开面板' }))
-  const panel = screen.getByRole('complementary', { name: 'Bot 详情' })
-  await user.click(within(panel).getByRole('button', { name: '资料库' }))
-  await user.click(await within(panel).findByRole('button', { name: /同步方案草稿\.md/ }))
-  expect(await screen.findByText(/打开文件失败：网页版不能做这件事/)).toBeInTheDocument()
-})
 
 it('shows an empty feed for bots without routines', async () => {
   await openSecretaryPanel()

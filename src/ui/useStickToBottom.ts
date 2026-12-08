@@ -9,6 +9,7 @@ interface StickToBottom {
 
 /**
  * Keeps `ref` scrolled to the bottom while it or what it holds changes size, unless the user has scrolled up to read.
+ * It watches the children `ref` has when it starts, so give it one that stays and put what comes and goes inside.
  * A new `key` (another chat) starts at the bottom again, or where `startNextAt` asked once.
  */
 export function useStickToBottom(ref: RefObject<HTMLElement | null>, key: string): StickToBottom {

@@ -123,7 +123,7 @@ it('refuses a call another page posts with the device cookie', async () => {
 
 it('refuses the methods a device may not call', async () => {
   const cookie = await pair()
-  const reply = await post('/api/call/setMcpConfig', ['{}'], { cookie })
+  const reply = await post('/api/call/addMcpServers', ['{}'], { cookie })
   expect(reply.status).toBe(404)
   expect(JSON.parse(reply.body).message).toBe('这件事只能在电脑上做')
 })

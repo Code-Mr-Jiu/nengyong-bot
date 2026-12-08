@@ -20,6 +20,7 @@ export type Message =
       suggestions?: string[]
     }
   | { kind: 'user'; text: string; seq: number; at: number; quote?: Quote; attachments?: string[]; sentBy?: string } // attachments: library paths; sentBy: the mini app that sent it for the user
+  | { kind: 'streaming' } // the reply being streamed: its bubble reads the text from StreamedReplies itself
   | { kind: 'queued'; text: string } // sent while the bot is busy; its next turn reads it
   | { kind: 'note'; text: string } // grey line across the chat: the time, a task's start and end, a routine's start, an error, the queued line
   | { kind: 'from-bot'; from: string; text: string } // a request delegated by another bot
@@ -30,6 +31,8 @@ export type Message =
       at: number
       delegation: Extract<Entry, { kind: 'delegation-request' }>
     }
+  // a task this chat started, a card under the turn that started it; text: its note, while the task is unknown
+  | { kind: 'task'; botId: string; taskId: string; text: string }
   // a card or a question the bot put to the user, answered on the island; outcome: the line it folds into once it
   // waits no more, null while it waits
   | { kind: 'ask'; seq: number; ask: Ask; outcome: AskOutcome | null }
@@ -42,7 +45,7 @@ export interface AskOutcome {
 
 /** What the chat view renders for one bot: its transcript (or a greeting), the reply being streamed, queued messages, the last error. */
 export function chatMessages(
-  thread: Pick<Thread, 'entries' | 'streaming' | 'queued' | 'error'>,
+  thread: Pick<Thread, 'entries' | 'isStreaming' | 'queued' | 'error'>,
   bot: Bot,
   bots: Bot[],
   now = Date.now(),
@@ -52,7 +55,7 @@ export function chatMessages(
     kind: 'bot',
     text: strings().chat.messages.greeting(bot.name),
   }
-  const streaming: Message[] = thread.streaming ? [{ kind: 'bot', text: thread.streaming }] : []
+  const streaming: Message[] = thread.isStreaming ? [{ kind: 'streaming' }] : []
   const queued: Message[] = thread.queued.length
     ? [
         ...thread.queued.map((text): Message => ({ kind: 'queued', text })),
@@ -81,6 +84,7 @@ function transcriptMessages(entries: Entry[], bot: Bot, bots: Bot[], now: number
       e.kind === 'skill-answer' ||
       e.kind === 'duty-answer' ||
       e.kind === 'ask-ignored' ||
+      e.kind === 'file-edit' ||
       (e.kind === 'tool' && !ask && !started)
     )
       return []
@@ -146,7 +150,16 @@ function transcriptMessages(entries: Entry[], bot: Bot, bots: Bot[], now: number
         return [...divider, { kind: 'note', text: strings().chat.messages.delegationStarted(e.title, e.fromUserName) }]
       case 'tool':
         if (ask) return [...divider, { kind: 'ask', seq: e.seq, ask, outcome: outcomeOf(e.seq, ask) }]
-        return started ? [...divider, { kind: 'note', text: startedText(started, bot, bots) }] : []
+        if (!started) return []
+        return [
+          ...divider,
+          {
+            kind: 'task',
+            botId: started.botId ?? bot.id,
+            taskId: started.taskId,
+            text: startedText(started, bot, bots),
+          },
+        ]
       default:
         return e satisfies never
     }
@@ -198,8 +211,9 @@ const TaskStarted = z.object({ taskId: z.string() })
 /** What a start_task record started; undefined for any other record, and for a start that failed. */
 function startedTask(entry: Entry) {
   if (entry.kind !== 'tool' || entry.name !== 'start_task') return undefined
-  if (!TaskStarted.safeParse(entry.output).success) return undefined
-  return StartTaskInput.safeParse(entry.input).data
+  const output = TaskStarted.safeParse(entry.output)
+  const input = StartTaskInput.safeParse(entry.input)
+  return output.success && input.success ? { ...input.data, taskId: output.data.taskId } : undefined
 }
 
 function startedText({ title, botId }: z.infer<typeof StartTaskInput>, bot: Bot, bots: Bot[]): string {

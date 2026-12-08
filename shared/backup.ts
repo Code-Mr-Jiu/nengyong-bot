@@ -22,17 +22,17 @@ export type BackupProviderId = z.infer<typeof BackupProviderId>
 
 /** A cloud place backups can go: a WebDAV folder (cloud drives and NAS), or a bucket of S3-compatible object storage. */
 type BackupProvider =
-  | { kind: 'webdav'; url: string } // '' when the user fills in their own, like a NAS's address
+  | { kind: 'webdav'; url: string; folder: string } // url '' when the user fills in their own, like a NAS's address
   | { kind: 'object-storage'; regions: readonly string[]; host: (region: string) => string }
 
 export const BACKUP_PROVIDERS: Record<BackupProviderId, BackupProvider> = {
-  jianguoyun: { kind: 'webdav', url: 'https://dav.jianguoyun.com/dav/' },
-  synology: { kind: 'webdav', url: '' },
-  qnap: { kind: 'webdav', url: '' },
-  ugreen: { kind: 'webdav', url: '' },
-  zspace: { kind: 'webdav', url: '' },
-  fnos: { kind: 'webdav', url: '' },
-  webdav: { kind: 'webdav', url: '' },
+  jianguoyun: { kind: 'webdav', url: 'https://dav.jianguoyun.com/dav/', folder: 'NengyongBot' },
+  synology: { kind: 'webdav', url: '', folder: 'NengyongBot' },
+  qnap: { kind: 'webdav', url: '', folder: 'NengyongBot' },
+  ugreen: { kind: 'webdav', url: '', folder: 'home/NengyongBot' }, // its WebDAV top takes no new folder; home is the personal folder
+  zspace: { kind: 'webdav', url: '', folder: 'NengyongBot' },
+  fnos: { kind: 'webdav', url: '', folder: 'NengyongBot' },
+  webdav: { kind: 'webdav', url: '', folder: 'NengyongBot' },
   aliyun: {
     kind: 'object-storage',
     regions: [

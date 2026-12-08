@@ -16,7 +16,7 @@ it('inserts time dividers after 20 minutes of silence and labels delegated reque
         { ...stamp(4, minutesAgo(10)), kind: 'from-bot', from: 'chief', text: 'c' },
         { ...stamp(5, minutesAgo(9)), kind: 'routine', name: '日报', text: '写日报' },
       ],
-      streaming: '',
+      isStreaming: false,
       queued: [],
     },
     MAIN_BOT,
@@ -47,7 +47,7 @@ it('shows a delegation the bot took from the routing card as a one-line note whe
         },
         { ...stamp(2, now), kind: 'task-result', taskId: 't1', title: '出周报', status: 'done', text: '写好了' },
       ],
-      streaming: '',
+      isStreaming: false,
       queued: [],
     },
     MAIN_BOT,
@@ -81,7 +81,7 @@ it('shows a task result as a one-line note, before the reply that reports it', (
     },
     { ...stamp(3, now), kind: 'bot' as const, text: '日报写好了' },
   ]
-  expect(chatMessages({ entries, streaming: '', queued: [] }, MAIN_BOT, [MAIN_BOT], now)).toEqual([
+  expect(chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], now)).toEqual([
     { kind: 'note', text: '今天 12:00' },
     { kind: 'note', text: '任务「日报」完成' },
     { kind: 'note', text: '任务「周报」失败' },
@@ -89,7 +89,7 @@ it('shows a task result as a one-line note, before the reply that reports it', (
   ])
 })
 
-it('shows each task the bot started as a one-line note where it started it, naming the bot it went to, and none for a start that failed', () => {
+it('shows each task the bot started as a card where it started it, of the bot it went to, and none for a start that failed', () => {
   const startTask = (seq: number, input: object, output: object) => ({
     ...stamp(seq, now),
     kind: 'tool' as const,
@@ -104,9 +104,9 @@ it('shows each task the bot started as a one-line note where it started it, nami
     { ...stamp(4, now), kind: 'bot' as const, text: '开了两个任务' },
   ]
   const bots = [MAIN_BOT, secretary()]
-  expect(chatMessages({ entries, streaming: '', queued: [] }, MAIN_BOT, bots, now).slice(1)).toEqual([
-    { kind: 'note', text: '开了任务「日报」' },
-    { kind: 'note', text: '开了任务「调研」，交给 秘书Bot' },
+  expect(chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, bots, now).slice(1)).toEqual([
+    { kind: 'task', botId: MAIN_BOT.id, taskId: 't1', text: '开了任务「日报」' },
+    { kind: 'task', botId: 'secretary', taskId: 't2', text: '开了任务「调研」，交给 秘书Bot' },
     { kind: 'bot', text: '开了两个任务', seq: 4, at: now },
   ])
 })
@@ -117,7 +117,7 @@ it('names on a task result the model it ran on, and the one the main model stood
     { ...result, title: '日报', model: 'kimi-k2' },
     { ...result, seq: 2, title: '巡检', model: 'deepseek-flash', fallbackFrom: 'kimi-k2' },
   ]
-  expect(chatMessages({ entries, streaming: '', queued: [] }, MAIN_BOT, [MAIN_BOT], now).slice(1)).toEqual([
+  expect(chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], now).slice(1)).toEqual([
     { kind: 'note', text: '任务「日报」完成 · kimi-k2' },
     { kind: 'note', text: '任务「巡检」完成 · kimi-k2 连不上，用了主模型' },
   ])
@@ -127,7 +127,7 @@ it('keeps on a reply the model the main model stood in for', () => {
   const entries = [
     { ...stamp(1, now), kind: 'bot' as const, text: '在', model: 'deepseek-flash', fallbackFrom: 'qwen3' },
   ]
-  expect(chatMessages({ entries, streaming: '', queued: [] }, MAIN_BOT, [MAIN_BOT], now).at(-1)).toMatchObject({
+  expect(chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], now).at(-1)).toMatchObject({
     model: 'deepseek-flash',
     fallbackFrom: 'qwen3',
   })
@@ -135,20 +135,20 @@ it('keeps on a reply the model the main model stood in for', () => {
 
 it('greets in an empty conversation, then appends the streamed reply and the last error', () => {
   expect(
-    chatMessages({ entries: [], streaming: '正在', queued: [], error: '余额不足' }, MAIN_BOT, [MAIN_BOT], now),
+    chatMessages({ entries: [], isStreaming: true, queued: [], error: '余额不足' }, MAIN_BOT, [MAIN_BOT], now),
   ).toEqual([
     { kind: 'bot', text: '你好，我是CEO。告诉我你希望我负责什么，需要执行时我会先向你确认。' },
-    { kind: 'bot', text: '正在' },
+    { kind: 'streaming' },
     { kind: 'note', text: '出错了：余额不足' },
   ])
 })
 
 it('puts queued messages after the streamed reply, with a note that they are read when this turn ends', () => {
   const entries = [{ ...stamp(1, now), kind: 'user' as const, text: 'A' }]
-  expect(chatMessages({ entries, streaming: '正在', queued: ['B', 'C'] }, MAIN_BOT, [MAIN_BOT], now)).toEqual([
+  expect(chatMessages({ entries, isStreaming: true, queued: ['B', 'C'] }, MAIN_BOT, [MAIN_BOT], now)).toEqual([
     { kind: 'note', text: '今天 12:00' },
     { kind: 'user', text: 'A', seq: 1, at: now },
-    { kind: 'bot', text: '正在' },
+    { kind: 'streaming' },
     { kind: 'queued', text: 'B' },
     { kind: 'queued', text: 'C' },
     { kind: 'note', text: 'CEO 正忙，这一轮做完后一起看' },
@@ -157,7 +157,7 @@ it('puts queued messages after the streamed reply, with a note that they are rea
 
 it('offers the suggestions of the last message until anything follows it', () => {
   const greeting = { ...stamp(1, minutesAgo(1)), kind: 'bot' as const, text: '你好', suggestions: ['试试这个'] }
-  const thread = { entries: [greeting], streaming: '', queued: [] }
+  const thread = { entries: [greeting], isStreaming: false, queued: [] }
   expect(chatMessages(thread, MAIN_BOT, [MAIN_BOT], now).at(-1)).toEqual({
     kind: 'bot',
     text: '你好',
@@ -184,7 +184,7 @@ it('carries what a user message quotes, and which model and API call wrote a rep
     { ...stamp(1, now), kind: 'bot' as const, text: '三件事', model: 'deepseek-flash', requestId: 'chatcmpl-1' },
     { ...stamp(2, now), kind: 'user' as const, text: '第二件呢', quote: { seq: 1, text: '三件事' } },
   ]
-  expect(chatMessages({ entries, streaming: '', queued: [] }, MAIN_BOT, [MAIN_BOT], now).slice(1)).toEqual([
+  expect(chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], now).slice(1)).toEqual([
     { kind: 'bot', text: '三件事', seq: 1, at: now, model: 'deepseek-flash', requestId: 'chatcmpl-1' },
     { kind: 'user', text: '第二件呢', seq: 2, at: now, quote: { seq: 1, text: '三件事' } },
   ])
@@ -213,7 +213,7 @@ it('shows each duty card once, as waiting, answered or replaced by a newer card 
     { ...stamp(4, now), kind: 'duty-answer' as const, offer: 'd2', botId: 'writer', isAccepted: true },
   ]
   const duty = (id: string, botId?: string) => ({ kind: 'duty', offer: offer(id, botId) })
-  expect(chatMessages({ entries, streaming: '', queued: [] }, MAIN_BOT, [MAIN_BOT], now).slice(1)).toEqual([
+  expect(chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], now).slice(1)).toEqual([
     { kind: 'ask', seq: 1, ask: duty('d1'), outcome: { text: '这张已经被新的一张替代了', isYes: false } },
     { kind: 'ask', seq: 2, ask: duty('d2'), outcome: { text: '职责定下来了 · 第 1 版', isYes: true } },
     { kind: 'ask', seq: 3, ask: duty('d3', 'chief'), outcome: null },
@@ -230,7 +230,7 @@ it('shows a question as waiting until the user writes, then the answer they pick
   }
   const ask = { kind: 'question', question: { question: '现在补一次吗？', answers: ['补', '不补'] } }
   const messagesOf = (entries: Parameters<typeof chatMessages>[0]['entries']) =>
-    chatMessages({ entries, streaming: '', queued: [] }, MAIN_BOT, [MAIN_BOT], now).filter(
+    chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], now).filter(
       (message) => message.kind === 'ask',
     )
   expect(messagesOf([question])).toEqual([{ kind: 'ask', seq: 1, ask, outcome: null }])
@@ -247,6 +247,6 @@ it('shows a question as waiting until the user writes, then the answer they pick
     { kind: 'ask', seq: 1, ask, outcome: { text: '你忽略了这件', isYes: false } },
   ])
   const shown = (entries: Parameters<typeof chatMessages>[0]['entries']) =>
-    chatMessages({ entries, streaming: '', queued: [] }, MAIN_BOT, [MAIN_BOT], now)
+    chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], now)
   expect(shown([question, ignored])).toHaveLength(shown([question]).length)
 })

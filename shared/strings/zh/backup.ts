@@ -41,6 +41,11 @@ export const backup = {
     webdavAuth: '账号或密码不对',
     forbidden: '没有权限：确认这个账号能读写这个文件夹',
     notFound: '找不到这个地址，检查一下地址和文件夹',
+    noNewFolder: (names: string[]) =>
+      names.length === 0
+        ? '这一层建不了新文件夹，要放进一个已有的文件夹里'
+        : `这一层建不了新文件夹，要放进已有的文件夹里，写成「文件夹名/NengyongBot」。这里有：${names.join('、')}`,
+    notWebdav: '这个地址不是 WebDAV：填 NAS 设置里 WebDAV 那一项显示的地址和端口，不是打开网页管理界面的那个',
     full: '空间不够了',
     tooMany: '请求太频繁，被暂时拦下了，过一会儿会再试',
     httpStatus: (status: number) => `服务器返回了 ${status}`,
@@ -113,7 +118,7 @@ export const backup = {
     ugreen: {
       name: '绿联 UGREEN',
       hint: '在 UGOS 里开启 WebDAV',
-      tip: '先在绿联 NAS 的文件服务设置里开启 WebDAV，地址和端口在那里能看到。',
+      tip: '先在绿联 NAS「控制面板 · 文件服务 · WebDAV」里启用服务，端口在那里的「高级设置」里，http 默认是 5005。网页里的「个人文件夹」在 WebDAV 里叫 home。',
     },
     zspace: {
       name: '极空间',

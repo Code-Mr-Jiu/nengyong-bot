@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAIN_BOT, secretary } from '../shared/bot'
-import { EMPTY_MCP_CONFIG, type HarnessEvent, type NengyongBotBridge, type TaskView } from '../shared/bridge'
+import { type HarnessEvent, type McpConfigView, type NengyongBotBridge, type TaskView } from '../shared/bridge'
 import { BYTES_PER_MB, DEFAULT_LIMITS, type Limits, MESSAGE_MAX_CHARS } from '../shared/limits'
 import type { ModelServicesView } from '../shared/modelServices'
 import type { UsageView } from '../shared/usage'
@@ -127,6 +127,7 @@ describe('App on the demo bridge', () => {
 })
 
 const EMPTY_USAGE: UsageView = { today: 20_000, hour: 12, since: null, records: [], prices: [], botNames: {} }
+const EMPTY_MCP: McpConfigView = { problem: null, servers: [] }
 
 const listeners = new Set<(e: HarnessEvent) => void>()
 const emit = (e: HarnessEvent) => act(() => listeners.forEach((listener) => listener(e)))
@@ -174,8 +175,13 @@ function fakeBridge(hasModel = true): NengyongBotBridge {
     setDebug: vi.fn(async () => {}),
     setRoutineEnabled: vi.fn(async () => {}),
     openLibraryItem: vi.fn(async () => {}),
+    revealLibraryItem: vi.fn(async () => {}),
+    readLibraryFile: vi.fn(async (path: string) => ({ path, text: '', modifiedAt: 0 })),
+    saveLibraryFile: vi.fn(async () => ({ kind: 'changed' as const })),
+    libraryVersions: vi.fn(async () => []),
     stopReply: vi.fn(async () => {}),
     stopTask: vi.fn(async () => {}),
+    taskProcess: vi.fn(async () => null),
     answerSkillOffer: vi.fn(async () => {}),
     answerDutyOffer: vi.fn(async () => {}),
     setDutyReview: vi.fn(async () => {}),
@@ -217,8 +223,16 @@ function fakeBridge(hasModel = true): NengyongBotBridge {
     removeAccount: vi.fn(async () => NOTHING_CONNECTED),
     setChatModel: vi.fn(async () => CONNECTED),
     setSearchAccount: vi.fn(async () => CONNECTED),
-    getMcpConfig: vi.fn(async () => ({ text: EMPTY_MCP_CONFIG, servers: [] })),
-    setMcpConfig: vi.fn(async (text: string) => ({ text, servers: [] })),
+    getCodingAgents: vi.fn(async () => []),
+    setCodingAgentAdded: vi.fn(async () => []),
+    getCliTools: vi.fn(async () => []),
+    setCliToolAdded: vi.fn(async () => []),
+    getMcpConfig: vi.fn(async () => EMPTY_MCP),
+    addMcpServers: vi.fn(async () => EMPTY_MCP),
+    removeMcpServer: vi.fn(async () => EMPTY_MCP),
+    reconnectMcpServer: vi.fn(async () => EMPTY_MCP),
+    loginMcpServer: vi.fn(async () => EMPTY_MCP),
+    cancelMcpLogin: vi.fn(async () => {}),
     getLimits: vi.fn(async () => DEFAULT_LIMITS),
     setLimits: vi.fn(async (limits: Limits) => limits),
     usage: vi.fn(async () => EMPTY_USAGE),
@@ -275,6 +289,8 @@ describe('App on a scripted bridge', () => {
     await emit({ kind: 'streaming', botId: 'chief', text: '正在' })
     const list = screen.getByTestId('messages')
     expect(within(list).getByText('正在')).toBeInTheDocument()
+    await emit({ kind: 'streaming', botId: 'chief', text: '正在写' })
+    expect(within(list).getByText('正在写')).toBeInTheDocument()
 
     await emit({ kind: 'streaming', botId: 'chief', text: '' })
     await emit({
@@ -282,7 +298,7 @@ describe('App on a scripted bridge', () => {
       botId: 'chief',
       entry: { ...stamp(2), kind: 'bot', text: '**已完成**，交给 [秘书](bot:secretary)' },
     })
-    expect(within(list).queryByText('正在')).not.toBeInTheDocument()
+    expect(within(list).queryByText('正在写')).not.toBeInTheDocument()
     expect(within(list).getByText('已完成').tagName).toBe('STRONG')
     expect(within(list).getByText('秘书Bot')).toBeInTheDocument() // mention resolved to the bot's current name
 
@@ -292,6 +308,17 @@ describe('App on a scripted bridge', () => {
       entry: { ...stamp(3), kind: 'bot', text: '我先建 [健身教练](bot) 再说' },
     })
     expect(within(list).getByText('健身教练').closest('a')).toBeNull() // id-less mention resolved by name, not a link
+  })
+
+  it('ends a streamed reply whose start and end arrive before the window renders', async () => {
+    renderApp()
+    await act(() =>
+      listeners.forEach((listener) => {
+        listener({ kind: 'streaming', botId: 'chief', text: '正在' })
+        listener({ kind: 'streaming', botId: 'chief', text: '' })
+      }),
+    )
+    expect(within(screen.getByTestId('messages')).queryByText('正在')).not.toBeInTheDocument()
   })
 
   it('opens the mentioned bot when its mention in a reply is clicked', async () => {
@@ -695,9 +722,27 @@ describe('App on a scripted bridge', () => {
       ],
     })
     const panel = screen.getByRole('complementary', { name: 'Bot 详情' })
-    expect(within(panel).getByText('调研')).toBeInTheDocument()
-    await user.click(within(panel).getByRole('button', { name: '停止任务 调研' }))
+    await user.click(within(panel).getByRole('button', { name: '查看任务 调研' }))
+    expect(bridge.taskProcess).toHaveBeenCalledWith('chief', 't1')
+    await user.click(within(panel).getByRole('button', { name: '停下' }))
+    await user.click(within(panel).getByRole('button', { name: '停下' }))
     expect(bridge.stopTask).toHaveBeenCalledWith('chief', 't1')
+  })
+
+  it('reads what an earlier task did once the open one says it continues that task', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await user.click(screen.getByRole('button', { name: '展开面板' }))
+    const base = { statusText: '', createdAt: Date.now(), requestedBy: null, isRoutine: false }
+    const earlier = { ...base, id: 't0', title: '修登录', status: 'done', endedAt: Date.now() } as const
+    const current = { ...base, id: 't1', title: '接着修', status: 'running', endedAt: null } as const
+    await emit({ kind: 'tasks', botId: 'chief', tasks: [current, earlier] })
+    const panel = screen.getByRole('complementary', { name: 'Bot 详情' })
+    await user.click(within(panel).getByRole('button', { name: '查看任务 接着修' }))
+    expect(bridge.taskProcess).not.toHaveBeenCalledWith('chief', 't0')
+    await emit({ kind: 'tasks', botId: 'chief', tasks: [{ ...current, continues: 't0' }, earlier] })
+    await emit({ kind: 'tasks', botId: 'chief', tasks: [{ ...current, continues: 't0' }, earlier] })
+    expect(vi.mocked(bridge.taskProcess).mock.calls.filter(([, id]) => id === 't0')).toHaveLength(1)
   })
 
   it('shows why a task could not be stopped', async () => {
@@ -723,7 +768,9 @@ describe('App on a scripted bridge', () => {
         },
       ],
     })
-    await user.click(screen.getByRole('button', { name: '停止任务 调研' }))
+    await user.click(screen.getByRole('button', { name: '查看任务 调研' }))
+    await user.click(screen.getByRole('button', { name: '停下' }))
+    await user.click(screen.getByRole('button', { name: '停下' }))
     expect(await screen.findByText('出错了：停止任务失败：没有进行中的任务 t1')).toBeInTheDocument()
   })
 
@@ -831,7 +878,23 @@ describe('updates', () => {
     renderApp()
     await openReleaseNotes(user)
     await user.click(screen.getByRole('button', { name: '检查更新' }))
-    expect(await screen.findByText('已是最新版本 · 最新版是 1.0.0-beta.1（11月23日发布）')).toBeInTheDocument()
+    expect(await screen.findByText('已是最新版本')).toBeInTheDocument()
+  })
+
+  it('opens the current version on 更新记录 and folds the earlier ones', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await openReleaseNotes(user)
+    const [current, earlier] = RELEASES
+    const toggleOf = (version: string) =>
+      within(screen.getByRole('article', { name: version })).getAllByRole('button')[0]
+    expect(toggleOf(current.version)).toHaveAttribute('aria-expanded', 'true')
+    expect(toggleOf(earlier.version)).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(screen.getByRole('button', { name: '全部展开' }))
+    expect(toggleOf(earlier.version)).toHaveAttribute('aria-expanded', 'true')
+    await user.click(toggleOf(earlier.version))
+    expect(toggleOf(earlier.version)).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('says why a check the user asked for failed', async () => {
@@ -1043,6 +1106,68 @@ describe('the message box', () => {
     const preview = screen.getByRole('dialog', { name: 'a.png' })
     expect(within(preview).getByRole('img', { name: 'a.png' })).toHaveAttribute('src', 'attachment:uploads/x/a.png')
     await user.click(preview)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('does not start picking messages when a held press lands on the opened image', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await emit({
+      kind: 'entry',
+      botId: 'chief',
+      entry: { ...stamp(1), kind: 'user', text: '', attachments: ['uploads/x/a.png'] },
+    })
+    await user.click(screen.getByRole('button', { name: '查看 a.png' }))
+    fireEvent.pointerDown(within(screen.getByRole('dialog')).getByRole('img', { name: 'a.png' }), { button: 0 })
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(screen.queryByRole('toolbar', { name: '多选操作' })).not.toBeInTheDocument()
+  })
+
+  it('stacks several sent images into one card that says how many, with the files under it', async () => {
+    renderApp()
+    await emit({
+      kind: 'entry',
+      botId: 'chief',
+      entry: {
+        ...stamp(1),
+        kind: 'user',
+        text: '',
+        attachments: ['uploads/x/a.png', 'uploads/y/b.jpg', 'uploads/z/c.webp', 'uploads/w/表.csv'],
+      },
+    })
+    const list = within(screen.getByTestId('messages'))
+    expect(list.getByRole('button', { name: '查看 3 张图片' })).toHaveTextContent('3 张')
+    expect(list.getByText('表.csv')).toBeInTheDocument()
+  })
+
+  it('pages through stacked images with the arrows, the arrow keys and the thumbnails', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await emit({
+      kind: 'entry',
+      botId: 'chief',
+      entry: {
+        ...stamp(1),
+        kind: 'user',
+        text: '',
+        attachments: ['uploads/x/a.png', 'uploads/y/b.jpg', 'uploads/z/c.webp'],
+      },
+    })
+    await user.click(screen.getByRole('button', { name: '查看 3 张图片' }))
+    const preview = () => within(screen.getByRole('dialog'))
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('a.png')
+    expect(preview().getByText('1 / 3')).toBeInTheDocument()
+    expect(preview().getByRole('button', { name: '上一张' })).toHaveAttribute('aria-disabled', 'true')
+
+    await user.click(preview().getByRole('button', { name: '下一张' }))
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('b.jpg')
+    await user.keyboard('{ArrowRight}')
+    expect(preview().getByRole('img', { name: 'c.webp' })).toHaveAttribute('src', 'attachment:uploads/z/c.webp')
+    expect(preview().getByRole('button', { name: '下一张' })).toHaveAttribute('aria-disabled', 'true')
+
+    await user.click(preview().getByRole('button', { name: '第 1 张' }))
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('a.png')
+    await user.click(preview().getByRole('button', { name: '关闭' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
@@ -1351,7 +1476,7 @@ describe('the island at the top of the chat', () => {
       })),
     }
     renderApp()
-    expect(await screen.findByRole('button', { name: /后台：竞品调研/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^竞品调研\s*0:0\d$/ })).toBeInTheDocument()
   })
 })
 

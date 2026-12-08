@@ -1,7 +1,6 @@
 import { MAIN_BOT_ID, secretary } from '../../shared/bot'
 import { EMPTY_PLATFORM_VIEW } from '../platform/platformState'
 import {
-  EMPTY_MCP_CONFIG,
   type Entry,
   type HarnessEvent,
   type PanelData,
@@ -31,8 +30,11 @@ import {
   demoDutyPlan,
 } from './demoData'
 import { demoBackup } from './demoBackup'
+import { demoLibrary } from './demoLibrary'
+import { demoConnectors } from './demoConnectors'
 import { demoContext, demoTraces } from './demoDebug'
 import { DEMO_MINI_APP_FILES } from './demoMiniApps'
+import { DEMO_PROCESSES } from './demoProcesses'
 import { DEMO_SKILL_FILES, demoOffer, demoSkills, demoUpload } from './demoSkills'
 import { demoUsage } from './demoUsage'
 import { pendingDecisions, quotedText } from '../../shared/decisions'
@@ -79,6 +81,7 @@ export function createDemoBridge(): NengyongBotBridge {
   const listeners = new Set<(event: HarnessEvent) => void>()
   const transcripts = new Map(Object.entries(DEMO_TRANSCRIPTS))
   const panels = new Map(Object.entries(DEMO_PANELS))
+  const processes = new Map(Object.entries(DEMO_PROCESSES))
   const attachmentUrls = new Map<string, string>() // library path → blob: URL of the bytes sent
   const miniAppFiles = new Map(Object.entries(DEMO_MINI_APP_FILES))
   let sidebar: SidebarState | null = null
@@ -364,7 +367,16 @@ export function createDemoBridge(): NengyongBotBridge {
       )
       panels.set(botId, { ...panel, tasks })
       emit({ kind: 'tasks', botId, tasks })
+      const process = processes.get(taskId)
+      if (!process) return
+      const at = Date.now()
+      const steps = process.steps.map((step) =>
+        (step.kind === 'tool' || step.kind === 'thinking') && step.endedAt === null ? { ...step, endedAt: at } : step,
+      )
+      processes.set(taskId, { ...process, steps })
+      emit({ kind: 'task-process', botId, process: { ...process, steps } })
     },
+    taskProcess: async (_botId, taskId) => processes.get(taskId) ?? null,
     getSidebar: async () => sidebar,
     needsOnboarding: async () => false, // main.tsx starts the demo's onboarding from the URL instead
     async saveSidebar(next) {
@@ -380,6 +392,7 @@ export function createDemoBridge(): NengyongBotBridge {
     openDataDir: webOnly,
     moveDataDir: webOnly,
     openLibraryItem: webOnly,
+    ...demoLibrary(webOnly),
     exportData: webOnly,
     importData: webOnly,
     ...demoBackup(emit, webOnly),
@@ -389,8 +402,7 @@ export function createDemoBridge(): NengyongBotBridge {
     removeAccount: webOnly,
     setChatModel: webOnly,
     setSearchAccount: webOnly,
-    getMcpConfig: async () => ({ text: EMPTY_MCP_CONFIG, servers: [] }),
-    setMcpConfig: webOnly,
+    ...demoConnectors(),
     getLimits: async () => DEFAULT_LIMITS,
     setLimits: async (limits) => limits, // kept by the settings page only: the demo replies are scripted
     usage: async () => demoUsage(filledPrices),

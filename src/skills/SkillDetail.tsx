@@ -9,7 +9,7 @@ import { ipcErrorMessage, type Loaded, settle } from '../ipcErrorMessage'
 import { BackButton } from '../ui/BackButton'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Icon } from '../ui/Icon'
-import { SkillMarkdown } from './SkillMarkdown'
+import { DocumentMarkdown } from '../ui/DocumentMarkdown'
 import { useSkills } from './SkillsContext'
 import { sourceLabel } from './sourceLabel'
 
@@ -127,7 +127,7 @@ function Instructions({ loading }: { loading: Promise<Loaded<string | null>> }) 
   if (loaded.kind === 'failed')
     return <p className="text-sm text-danger">{strings().skills.files.failed(loaded.message)}</p>
   // the front matter repeats the name and description shown above it
-  return <SkillMarkdown text={splitFrontmatter(loaded.value ?? '').body} />
+  return <DocumentMarkdown text={splitFrontmatter(loaded.value ?? '').body} />
 }
 
 function FillButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {

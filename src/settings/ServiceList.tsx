@@ -4,7 +4,7 @@ import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { TextInput } from '../ui/TextInput'
 import { useFlash } from '../ui/useFlash'
-import appIcon from './appIcon.webp'
+import appIcon from '../appIcon.webp'
 import { ServiceLogo } from './ModelLogo'
 import { strings } from '../../shared/strings'
 

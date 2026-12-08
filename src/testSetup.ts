@@ -9,6 +9,9 @@ MotionGlobalConfig.skipAnimations = true
 URL.createObjectURL = () => 'blob:test'
 URL.revokeObjectURL = () => {}
 
+// jsdom lays nothing out, so it has nothing to scroll into view; the harness's tests run in node, with no DOM at all
+if (typeof Element !== 'undefined') Element.prototype.scrollIntoView = () => {}
+
 // jsdom has no ResizeObserver; it lays nothing out, so there is never a size change to report
 vi.stubGlobal(
   'ResizeObserver',

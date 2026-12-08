@@ -22,7 +22,7 @@ const TASK: TaskView = {
   id: 'demo-task',
   title: TASK_TITLE,
   status: 'running',
-  statusText: '',
+  statusText: TASK_TITLE,
   createdAt: 0,
   endedAt: null,
   requestedBy: null,
@@ -116,7 +116,19 @@ function islandAt(beat: number, boss: Bot): { view: string; content: ReactNode }
   const noop = () => undefined
   switch (beat) {
     case 3:
-      return { view: 'tasks', content: <TasksRow bot={boss} trust={trustAt(1, 2)} tasks={[TASK]} onClick={noop} /> }
+      return {
+        view: 'tasks',
+        content: (
+          <TasksRow
+            bot={boss}
+            trust={trustAt(1, 2)}
+            tasks={[{ ...TASK, createdAt: Date.now() }]}
+            processOf={noop}
+            onClick={noop}
+            onOpen={noop}
+          />
+        ),
+      }
     case 4:
       return { view: 'done', content: <TaskEndedRow title={TASK_TITLE} isDone points={0} onClick={noop} /> }
     case 5:

@@ -31,7 +31,8 @@ SOFTWARE.
 
 ## LobeHub Icons
 
-The colour model maker marks in `src/settings/ModelLogo.tsx` are taken from LobeHub Icons
+The colour model maker marks in `src/settings/ModelLogo.tsx`, and the coding agent and Figma marks in
+`src/settings/ConnectorLogo.tsx`, are taken from LobeHub Icons
 (https://github.com/lobehub/lobe-icons, package `@lobehub/icons-static-svg`), used under the MIT License. Each mark
 is a trademark of its maker and is shown only to say which maker's model a row is about.
 
@@ -58,3 +59,21 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## ego lite
+
+The ego lite mark in `src/settings/ConnectorLogo.tsx` is taken as is from ego lite's own site
+(https://lite.ego.app/favicon.svg). It is a trademark of its maker and is shown only to say which browser a connector
+connects to.
+
+## CC GUI
+
+The CC GUI mark in `src/settings/ConnectorLogo.tsx` is redrawn from CC GUI's app icon
+(https://github.com/zhukunpenglinyutong/desktop-cc-gui). It is a trademark of its maker and is shown only to say which
+app a connector connects to.
+
+## Simple Icons
+
+The other connector marks in `src/settings/ConnectorLogo.tsx` (Canva, Notion, Linear, Playwright, Google Chrome, GitHub,
+Supabase, Sentry) are taken from Simple Icons (https://github.com/simple-icons/simple-icons), released under CC0 1.0.
+Each mark is a trademark of its maker and is shown only to say which service a connector connects to.

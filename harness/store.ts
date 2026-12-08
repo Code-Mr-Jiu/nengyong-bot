@@ -1,13 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { z } from 'zod'
+import { z } from 'zod'
 import { type Bot, MAIN_BOT_ID, type NewBot } from '../shared/bot'
 import { Entry } from '../shared/bridge'
 import { pendingDecisions } from '../shared/decisions'
 import { dutyOf } from '../shared/duty'
 import { strings } from '../shared/strings'
 import { SidebarState } from '../shared/sidebar'
+import { TaskProcess } from '../shared/taskProcess'
 import { type BotBrain, type EntryInput, HarnessState, Task, type UsageCall, UsageRun } from './types'
 
 // The manager starts with a fixed duty as the main bot; every other bot is shaped by its name and the user.
@@ -33,6 +34,7 @@ const MIGRATIONS = [
   'select 1; -- bot mini apps, and the mini app a task changes',
   'select 1; -- bot skills, and entries of kind skill-answer',
   'select 1; -- bot duties, and entries of kind duty-answer',
+  'create table task_processes (task_id text primary key, data text not null) strict;',
 ]
 
 // entries stay as written; a message the user deleted is listed in `deleted` and every read of messages skips it
@@ -81,8 +83,9 @@ export function createStore(file: string) {
     'insert into kv (key, value) values (?, ?) on conflict (key) do update set value = excluded.value',
   )
   // case, not and: sqlite may evaluate json_extract first, and it throws on a hand-edited row that is not JSON
+  // a user's save of a library file is noted in the chat without its text, which only the version history reads
   const readHistory = db.prepare(
-    `select data from entries where transcript_id = ? and ${NOT_DELETED} and case when json_valid(data) then json_extract(data, '$.kind') <> 'tool' or json_extract(data, '$.name') in ('save_flow', 'install_skill', 'propose_duty', 'ask_user') end order by seq`,
+    `select case when json_valid(data) then case when json_extract(data, '$.kind') = 'file-edit' then json_remove(data, '$.content') else data end else data end as data from entries where transcript_id = ? and ${NOT_DELETED} and case when json_valid(data) then json_extract(data, '$.kind') <> 'tool' or json_extract(data, '$.name') in ('save_flow', 'install_skill', 'propose_duty', 'ask_user') end order by seq`,
   )
   const readLastReply = db.prepare(
     `select data from entries where transcript_id = ? and ${NOT_DELETED} and case when json_valid(data) then json_extract(data, '$.kind') = 'bot' end order by seq desc limit 1`,
@@ -100,6 +103,12 @@ export function createStore(file: string) {
   )
   const readToolEntries = db.prepare(
     "select data from entries where (transcript_id = ? or transcript_id in (select id from tasks where bot_id = ?)) and case when json_valid(data) then json_extract(data, '$.kind') = 'tool' and json_extract(data, '$.name') = ? end order by json_extract(data, '$.at'), seq",
+  )
+  const readLibraryWrites = db.prepare(
+    `select ${CHANGED_FILE} as file, json_extract(data, '$.at') as at from entries where ${OF_BOT} and case when json_valid(data) then ${LIBRARY_CHANGE} end order by at, seq`,
+  )
+  const readLibraryChanges = db.prepare(
+    `select transcript_id, data from entries where ${OF_BOT} and case when json_valid(data) then (${LIBRARY_CHANGE}) and ${CHANGED_FILE} = ? end order by json_extract(data, '$.at'), seq`,
   )
   const readRange = db.prepare(
     `select data from entries where transcript_id = ? and seq between ? and ? and ${NOT_DELETED} order by seq`,
@@ -133,6 +142,11 @@ export function createStore(file: string) {
     'delete from deleted where transcript_id = ? or transcript_id in (select id from tasks where bot_id = ?)',
   )
   const deleteTasks = db.prepare('delete from tasks where bot_id = ?')
+  const writeProcess = db.prepare('insert or replace into task_processes (task_id, data) values (?, ?)')
+  const readProcess = db.prepare('select data from task_processes where task_id = ?')
+  const deleteProcesses = db.prepare(
+    'delete from task_processes where task_id in (select id from tasks where bot_id = ?)',
+  )
   const deleteUsage = db.prepare('delete from usage where bot_id = ?')
 
   const value = (key: string) => readValue.get(key)?.value
@@ -204,6 +218,17 @@ export function createStore(file: string) {
       return entry?.kind === 'bot' ? entry.text : undefined
     },
     toolEntries: (botId: string, name: string) => parseRows(Entry, readToolEntries.all(botId, botId, name)),
+    /** Each file a bot's tasks wrote or edited, or the user saved in its library, and when: oldest first. */
+    libraryWrites: (botId: string) =>
+      readLibraryWrites.all(botId, botId).flatMap((row) => {
+        const parsed = LibraryWrite.safeParse(row)
+        return parsed.success ? [parsed.data] : []
+      }),
+    /** Those records of one file, whole, with the transcript of each. */
+    libraryChanges: (botId: string, file: string) =>
+      readLibraryChanges
+        .all(botId, botId, file)
+        .flatMap((row) => parseRows(Entry, [row]).map((entry) => ({ transcriptId: String(row.transcript_id), entry }))),
     /** The asks in a chat still waiting on the user, read from only the entries that tell. */
     decisions: decisionsOf,
     decisionCount: (botId: string) => decisionsOf(botId).length,
@@ -233,6 +258,14 @@ export function createStore(file: string) {
       return task
     },
     tasksOf: (botId: string, limit: number) => parseRows(Task, readTasksOf.all(botId, limit)),
+    /** What a task has done step by step, for its live view; kept apart from the task, which is read far more often. */
+    saveProcess(process: TaskProcess) {
+      writeProcess.run(process.taskId, JSON.stringify(process))
+    },
+    process(taskId: string): TaskProcess | undefined {
+      const [process] = parseRows(TaskProcess, readProcess.all(taskId))
+      return process
+    },
     tasksRequestedBy: (botId: string, limit: number) => parseRows(Task, readTasksRequestedBy.all(botId, limit)),
     unfinishedTasks: () => parseRows(Task, readUnfinishedTasks.all()),
     /** One model call: what the API counted, under the run (chat turn or task) it belongs to. */
@@ -273,6 +306,7 @@ export function createStore(file: string) {
       try {
         deleteDeleted.run(botId, botId)
         deleteEntries.run(botId, botId)
+        deleteProcesses.run(botId)
         deleteTasks.run(botId)
         deleteUsage.run(botId)
         db.exec('commit')
@@ -303,6 +337,14 @@ export function createStore(file: string) {
 }
 
 export type Store = ReturnType<typeof createStore>
+
+// the library's records: a bot's write_file and edit_file calls, in its chat or its tasks, and the user's saves
+const OF_BOT = '(transcript_id = ? or transcript_id in (select id from tasks where bot_id = ?))'
+const LIBRARY_CHANGE =
+  "(json_extract(data, '$.kind') = 'tool' and json_extract(data, '$.name') in ('write_file', 'edit_file')) or json_extract(data, '$.kind') = 'file-edit'"
+const CHANGED_FILE =
+  "coalesce(json_extract(data, '$.output.written'), json_extract(data, '$.output.edited'), json_extract(data, '$.path'))"
+const LibraryWrite = z.object({ file: z.string(), at: z.number() }) // a failed write has no file: it is skipped
 
 function parseRows<T>(schema: z.ZodType<T>, rows: Record<string, unknown>[]): T[] {
   return rows.flatMap((row) => {

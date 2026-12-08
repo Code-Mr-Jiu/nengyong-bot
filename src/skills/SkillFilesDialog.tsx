@@ -8,7 +8,7 @@ import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Segmented } from '../ui/Segmented'
 import { useFlash } from '../ui/useFlash'
-import { SkillMarkdown } from './SkillMarkdown'
+import { DocumentMarkdown } from '../ui/DocumentMarkdown'
 
 /** The skill whose files to show: one a bot has, or one an install card offers, and whose it is or would be. */
 export interface SkillFilesTarget {
@@ -202,7 +202,7 @@ function MarkdownPreview({ text }: { text: string }) {
           {head}
         </pre>
       )}
-      <SkillMarkdown text={body} />
+      <DocumentMarkdown text={body} />
     </>
   )
 }

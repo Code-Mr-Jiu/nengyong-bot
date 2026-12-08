@@ -25,18 +25,20 @@ export function MessageActions(props: Props) {
   const words = strings().chat.actions
   const { text, model, fallbackFrom, at, requestId, onQuote, onStartSelection, onDelete, className } = props
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
-  const copyId: MenuEntry[] = requestId ? [{ label: words.copyRequestId, icon: 'copy', copy: requestId }] : []
-  const writer = fallbackFrom ? [words.unreachable(fallbackFrom), words.writtenBy(model ?? '')] : model ? [model] : []
-  const written = [...writer, ...(at === undefined ? [] : [words.writtenAt(timeLabel(at))])]
-  const writtenNote: MenuEntry[] = written.length ? ['separator', { note: written }] : []
-  const items: MenuEntry[] = [
-    { label: words.copy, icon: 'copy', copy: text },
-    ...copyId,
-    { label: words.select, icon: 'select', onSelect: onStartSelection },
-    ...writtenNote,
-    'separator',
-    { label: words.delete, icon: 'trash', danger: true, onSelect: onDelete },
-  ]
+  const items = (): MenuEntry[] => {
+    const copyId: MenuEntry[] = requestId ? [{ label: words.copyRequestId, icon: 'copy', copy: requestId }] : []
+    const writer = fallbackFrom ? [words.unreachable(fallbackFrom), words.writtenBy(model ?? '')] : model ? [model] : []
+    const written = [...writer, ...(at === undefined ? [] : [words.writtenAt(timeLabel(at))])]
+    const writtenNote: MenuEntry[] = written.length ? ['separator', { note: written }] : []
+    return [
+      { label: words.copy, icon: 'copy', copy: text },
+      ...copyId,
+      { label: words.select, icon: 'select', onSelect: onStartSelection },
+      ...writtenNote,
+      'separator',
+      { label: words.delete, icon: 'trash', danger: true, onSelect: onDelete },
+    ]
+  }
 
   return (
     <div
@@ -60,7 +62,7 @@ export function MessageActions(props: Props) {
             key={`${menuAt.x},${menuAt.y}`}
             x={menuAt.x}
             y={menuAt.y}
-            items={items}
+            items={items()}
             label={words.menu}
             onClose={() => setMenuAt(null)}
           />

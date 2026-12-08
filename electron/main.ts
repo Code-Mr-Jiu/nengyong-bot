@@ -33,6 +33,7 @@ let lan: LanAccess | null = null // set once the handlers it serves to devices e
 let isQuitting = false
 let resendPlatform: (() => void) | null = null // registerIpc 装配好平台域之后才有值
 let releaseHome: (() => void) | null = null
+let stopTasks: (() => void) | null = null
 
 const emit = (event: HarnessEvent) => {
   win?.webContents.send('nengyongbot:event', event)
@@ -40,6 +41,8 @@ const emit = (event: HarnessEvent) => {
 }
 
 function restart() {
+  // app.exit skips will-quit: what a task started must not go on in a copy that no longer tracks it
+  stopTasks?.()
   // free the home now: the copy this one relaunches takes it as soon as this process ends
   releaseHome?.()
   // app.relaunch() would outlive the dev server that scripts/dev.mjs stops when Electron exits
@@ -54,6 +57,7 @@ function registerIpc(home: string, dataDir: string, store: Store) {
     tray?.setContextMenu(trayMenu())
   }
   const core = createHandlers({ home, dataDir, store, emit, window: () => win, onLanguageChange })
+  stopTasks = core.harness.stopAllTasks
   const access = createLanAccess({
     home,
     handlers: core.handlers,
@@ -192,11 +196,12 @@ function createWindow() {
     openOutside(url)
     return { action: 'deny' }
   })
-  // a mini app's page stays its own: a link in it opens in the browser instead of replacing it
+  // a mini app's page stays its own: a link in it opens in the browser instead of replacing it. Any other frame (a
+  // library page previewed from srcdoc) just stays put: its script could otherwise open the browser unasked, again and again
   win.webContents.on('will-frame-navigate', (e) => {
     if (e.isMainFrame || e.url.startsWith(`${MINI_APP_SCHEME}:`)) return
     e.preventDefault()
-    openOutside(e.url)
+    if (e.frame?.url.startsWith(`${MINI_APP_SCHEME}:`)) openOutside(e.url)
   })
   win.webContents.on('will-navigate', (e, url) => {
     // Vite's full reload is a navigation to the dev server itself; blocking it would open the app in a browser tab

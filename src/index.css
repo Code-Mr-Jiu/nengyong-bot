@@ -20,7 +20,9 @@
   --color-soft: light-dark(#666, #a8a8a8); /* secondary text, icons */
   --color-muted: light-dark(#8a8a8a, #808080); /* auxiliary text */
   --color-accent: #2f6fed;
+  --color-cli: light-dark(#d4541f, #ec7a45); /* a CLI connector's tag */
   --color-danger: #e5242a;
+  --color-added: light-dark(#1baf7a, #22c08a); /* a line a version added, in the library's version history */
   --color-warning: #ff9f0a; /* debug mode: a context filling up, a run cut short; the browser demo's banner */
   --color-working: light-dark(#1baf7a, #22c08a); /* a bot at work: the turning disc on its avatar in the sidebar */
   --color-online: light-dark(#1baf7a, #22c08a); /* a paired device connected right now: the dot on its row in 设备 */

@@ -50,7 +50,9 @@ function Image({ src, alt }: ComponentProps<'img'>) {
   return (
     <>
       <AnimatePresence>
-        {isPreviewing && <ImagePreview src={attachmentUrl(file)} name={name} onClose={() => setIsPreviewing(false)} />}
+        {isPreviewing && (
+          <ImagePreview images={[{ src: attachmentUrl(file), name }]} onClose={() => setIsPreviewing(false)} />
+        )}
       </AnimatePresence>
       <button
         type="button"

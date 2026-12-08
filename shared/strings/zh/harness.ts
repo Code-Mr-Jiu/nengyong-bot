@@ -1,6 +1,7 @@
 export const harness = {
   unknownBot: (id: string) => `未知的 Bot：${id}`,
   noRunningTask: (id: string) => `没有进行中的任务 ${id}`,
+  unknownTask: (id: string) => `没有 id 为 ${id} 的任务`,
   askNotWaiting: '这件事已经不等你决定了',
   botNotDismissed: '先在侧边栏让它离职，才能彻底删除',
   chat: {
@@ -92,10 +93,15 @@ export const harness = {
     uninstalled: '接收方卸载了平台协作，委派中止',
     confirmTimeout: '发起方没有答复（超时）：接着做能做的部分，把没定下来的写进结论',
   },
+  codingAgents: {
+    started: (name: string) => `交给 ${name}`,
+    action: (name: string, action: string) => `${name}：${action}`,
+  },
   routineNotFound: (id: string) => `没有 id 为 ${id} 的例行任务`,
   library: {
     outside: (path: string) => `路径超出本地资料库：${path}`,
     missing: (path: string) => `资料库里没有这个文件：${path}`,
+    tooBig: (megabytes: number) => `超过 ${megabytes} MB 的文件不能在这里改，保存不了`,
   },
   mcp: {
     commandOrUrl: '每个服务要么写 command（本机程序），要么写 url（远程地址）',
@@ -104,6 +110,20 @@ export const harness = {
     invalid: (where: string, reason: string) => `MCP 配置有误（${where}）：${reason}`,
     notJson: (reason: string) => `MCP 配置不是合法的 JSON：${reason}`,
     commandNotFound: '找不到这个命令：确认已经装好（npx 要先装 Node.js），或者把 command 写成完整路径',
+    nameTaken: (name: string) => `已经有叫「${name}」的 MCP 服务了：先在连接器里移除它，或者给新的换个名字`,
+    unknownServer: (name: string) => `没有叫「${name}」的 MCP 服务`,
+    brokenFile: (problem: string) => `MCP 配置文件读不出来，先修好它：${problem}`,
+    noServers: '配置里没有 mcpServers，看看是不是只粘了一半',
+    notRemote: '只有远程的 MCP 服务要登录',
+    loginFailed: (reason: string) => `登录没成功：${reason}`,
+    loginLost: '这次登录的信息丢了，再登录一次',
+    loginDone: '登录好了，回到 Nengyong Bot 吧。这个页面可以关掉了。',
+    loginFailedPage: '登录没成功，回到 Nengyong Bot 再试一次。',
+    loginRefused: (reason: string) => `对方没让登录${reason ? `：${reason}` : ''}`,
+    loginTimedOut: '5 分钟没等到登录完成',
+    loginCancelled: '登录取消了',
+    badLoginPage: '对方给的登录页不是网页地址',
+    noKeychain: '系统钥匙串不可用，存不了登录信息',
   },
   store: {
     mainBotDuty:

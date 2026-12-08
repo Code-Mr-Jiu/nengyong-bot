@@ -44,6 +44,12 @@ export const backup: Strings['backup'] = {
     webdavAuth: 'Wrong account or password',
     forbidden: 'Not allowed: check that this account can read and write the folder',
     notFound: 'Nothing at this address: check the address and the folder',
+    noNewFolder: (names) =>
+      names.length === 0
+        ? 'No new folder can be made at this level; put it inside a folder that is already there'
+        : `No new folder can be made at this level; put it inside one that is already there, as "folder/NengyongBot". There are: ${names.join(', ')}`,
+    notWebdav:
+      "This address isn't WebDAV: use the address and port shown in the NAS's WebDAV settings, not the one of its web admin page",
     full: 'Out of space',
     tooMany: 'Too many requests for now; it will try again later',
     httpStatus: (status) => `The server answered ${status}`,
@@ -116,7 +122,7 @@ export const backup: Strings['backup'] = {
     ugreen: {
       name: 'UGREEN',
       hint: 'With WebDAV turned on in UGOS',
-      tip: 'Turn on WebDAV in the file services of your UGREEN NAS first; its address and port are shown there.',
+      tip: 'Turn on WebDAV in Control Panel · File Services · WebDAV on your UGREEN NAS first; the port is under its Advanced settings, 5005 for http by default. The personal folder of the web page is called home in WebDAV.',
     },
     zspace: {
       name: 'ZSpace',

@@ -4,7 +4,21 @@ import type { ServiceId } from '../shared/modelServices'
 
 const TIMEOUT_MS = 10_000
 
-const ModelList = z.object({ data: z.array(z.object({ id: z.string() })) })
+const ModelName = z.string().trim().min(1)
+const ListedModel = z
+  .union([
+    ModelName,
+    z.object({
+      id: ModelName.nullish().catch(null),
+      slug: ModelName.nullish().catch(null),
+      visibility: z.unknown().optional(),
+    }),
+  ])
+  .nullable()
+  .catch(null)
+const ListedModels = z.array(ListedModel)
+const DataList = z.object({ data: ListedModels })
+const ModelsList = z.object({ models: ListedModels })
 
 const statusErrors = (): Record<number, string> => ({
   400: strings().harness.modelList.invalidKey,
@@ -25,9 +39,7 @@ export async function listModels({ service, apiKey, baseURL }: Endpoint): Promis
   const body = await getJson(`${baseURL}/models`, apiKey)
   // OpenRouter lists its models to anyone, so only /key shows whether the key works
   if (service === 'openrouter') await getJson(`${baseURL}/key`, apiKey)
-  const list = ModelList.safeParse(body)
-  if (!list.success) return []
-  const ids = list.data.data.map((listed) => listed.id).filter((id) => !NOT_FOR_CHAT.test(id))
+  const ids = modelIdsOf(body).filter((id) => !NOT_FOR_CHAT.test(id))
   return [...new Set(ids)].sort((a, b) => a.localeCompare(b))
 }
 
@@ -35,6 +47,30 @@ interface Endpoint {
   service: ServiceId
   apiKey: string
   baseURL: string
+}
+
+/** Model ids from the OpenAI (`data[].id`), bare-array and Codex (`models[].slug`) response shapes. */
+function modelIdsOf(body: unknown): string[] {
+  const data = DataList.safeParse(body)
+  const dataIds = data.success ? modelIdsIn(data.data.data) : []
+  if (dataIds.length > 0) return dataIds
+
+  const bare = ListedModels.safeParse(body)
+  if (bare.success) return modelIdsIn(bare.data)
+
+  const models = ModelsList.safeParse(body)
+  return models.success ? modelIdsIn(models.data.models) : []
+}
+
+function modelIdsIn(listed: z.output<typeof ListedModels>): string[] {
+  return listed.flatMap((model) => modelIdOf(model) ?? [])
+}
+
+function modelIdOf(model: z.output<typeof ListedModel>): string | null {
+  if (model === null || typeof model === 'string') return model
+  // Codex catalogs show only "list" models in their picker; "hide" and "none" stay out
+  if (model.visibility === 'hide' || model.visibility === 'none') return null
+  return model.id ?? model.slug ?? null
 }
 
 async function getJson(url: string, apiKey: string): Promise<unknown> {

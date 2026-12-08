@@ -12,7 +12,8 @@ import { createDrafts, fillWith } from './chat/drafts'
 import { useIslandNotices } from './island/useIslandNotices'
 import { MiniAppHost } from './miniApp/MiniAppHost'
 import { EMPTY_RUNS, miniAppRuns, rectOf } from './miniApp/miniAppRuns'
-import { NavigationContext } from './NavigationContext'
+import { NavigationContext, type TaskRef } from './NavigationContext'
+import { TasksContext } from './TasksContext'
 import { Preferences } from './preferences'
 import { ConnectionBanner } from './remote/ConnectionBanner'
 import { PhoneSheet } from './remote/PhoneSheet'
@@ -111,6 +112,11 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
     openSkill: panelNav.openSkill,
     openSkillFiles: setSkillFiles,
     openMiniApp,
+    openTask(ref: TaskRef | null) {
+      if (ref && ref.botId !== bot?.id) openBot(ref.botId)
+      panelNav.openTask(ref)
+      if (ref) harness.loadProcess(ref.botId, ref.taskId)
+    },
   }
   const notice = notices.current
   const replyBot =
@@ -121,91 +127,97 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
     <MotionConfig reducedMotion="user">
       <BotActivityContext value={activity.activities}>
         <NavigationContext value={navigation}>
-          <SkillsContext value={{ reader: bridge }}>
-            <div data-list={!bot || undefined} className="flex h-dvh flex-col overflow-hidden data-list:bg-side">
-              {status === 'offline' && <ConnectionBanner />}
-              {bot ? (
-                <div className="relative flex min-h-0 flex-1">
-                  <ChatView
-                    bot={bot}
-                    sidebar={sidebar}
-                    thread={thread}
-                    bubbleColor={PREFERENCES.accent === 'bot' ? bot.color : undefined}
-                    sendKey={PREFERENCES.sendKey}
-                    attachmentUrl={bridge.attachmentUrl}
-                    onOpenFile={(path) => harness.openLibraryItem(bot.id, path)}
-                    onSend={(text, files, quoteSeq) => harness.send(bot.id, text, files, quoteSeq, viewing?.id ?? null)}
-                    onStopReply={() => harness.stopReply(bot.id)}
-                    onDelete={(seqs) => harness.deleteMessages(bot.id, seqs)}
-                    thumbUrl={thumbUrl}
-                    viewing={viewing}
-                    drafts={drafts}
-                    island={(decisions) => (
-                      <PhoneTitle bot={bot} bots={sidebar.bots} entries={thread.entries} decisions={decisions} />
-                    )}
-                    isPanelOpen={false}
-                    onTogglePanel={() => setIsPanelOpen(true)}
-                    onIgnoreAsk={(seq, isIgnored) => harness.ignoreAsk(bot.id, seq, isIgnored)}
-                    bridge={bridge}
-                  />
-                  <IconButton
-                    icon="arrowLeft"
-                    label={strings().remote.back}
-                    onClick={backToList}
-                    className="absolute top-3 left-3 z-[3]"
-                  />
-                </div>
-              ) : (
-                <PhoneBotList sidebar={sidebar} thread={harness.thread} unread={unread} onOpen={openBot} />
-              )}
-            </div>
-            <AnimatePresence>
-              {bot && isPanelOpen && (
-                <PhoneSheet title={strings().remote.panelTitle(bot.name)} onClose={() => setIsPanelOpen(false)}>
-                  <BotPanel
-                    bot={bot}
-                    bots={sidebar.bots}
-                    entries={thread.entries}
-                    panel={thread.panel}
-                    isDebug={false}
-                    tab={panelNav.tab}
-                    ability={panelNav.ability}
-                    onTab={panelNav.changeTab}
-                    onAbility={panelNav.setAbility}
-                    onFill={(text) => fill(bot.id, text)}
-                    miniAppRuns={runs.runs.filter((run) => run.botId === bot.id)}
-                    thumbUrl={thumbUrl}
-                    onToggleRoutine={(routineId, isEnabled) => harness.setRoutineEnabled(bot.id, routineId, isEnabled)}
-                    onOpenLibraryItem={(path) => harness.openLibraryItem(bot.id, path)}
-                    onStopTask={(taskId) => harness.stopTask(bot.id, taskId)}
-                  />
-                </PhoneSheet>
-              )}
-            </AnimatePresence>
-            <AnimatePresence>
-              {skillFiles && (
-                <SkillFilesDialog target={skillFiles} reader={bridge} onClose={() => setSkillFiles(null)} />
-              )}
-            </AnimatePresence>
-            <MiniAppHost
-              runs={runs}
-              dispatch={dispatchRuns}
-              bridge={bridge}
-              threadOf={harness.thread}
-              botName={(id) => sidebar.bots.find((candidate) => candidate.id === id)?.name ?? id}
-              onEditInChat={(run, app) => {
-                openBot(run.botId)
-                fill(run.botId, strings().app.editMiniApp(app.name))
-              }}
-            />
-            <ReplyNotice
-              reply={
-                notice?.kind === 'reply' && replyBot ? { id: notice.id, bot: replyBot, text: notice.text } : undefined
-              }
-              onOpen={openBot}
-              onDismiss={notices.dismiss}
-            />
-          </SkillsContext>
+          <TasksContext value={harness.tasks}>
+            <SkillsContext value={{ reader: bridge }}>
+              <div data-list={!bot || undefined} className="flex h-dvh flex-col overflow-hidden data-list:bg-side">
+                {status === 'offline' && <ConnectionBanner />}
+                {bot ? (
+                  <div className="relative flex min-h-0 flex-1">
+                    <ChatView
+                      bot={bot}
+                      sidebar={sidebar}
+                      thread={thread}
+                      streamedReplies={harness.streamedReplies}
+                      bubbleColor={PREFERENCES.accent === 'bot' ? bot.color : undefined}
+                      sendKey={PREFERENCES.sendKey}
+                      attachmentUrl={bridge.attachmentUrl}
+                      onOpenFile={(path) => harness.openLibraryItem(bot.id, path)}
+                      onSend={(text, files, quoteSeq) =>
+                        harness.send(bot.id, text, files, quoteSeq, viewing?.id ?? null)
+                      }
+                      onStopReply={() => harness.stopReply(bot.id)}
+                      onDelete={(seqs) => harness.deleteMessages(bot.id, seqs)}
+                      thumbUrl={thumbUrl}
+                      viewing={viewing}
+                      drafts={drafts}
+                      island={(decisions) => (
+                        <PhoneTitle bot={bot} bots={sidebar.bots} entries={thread.entries} decisions={decisions} />
+                      )}
+                      isPanelOpen={false}
+                      onTogglePanel={() => setIsPanelOpen(true)}
+                      onIgnoreAsk={(seq, isIgnored) => harness.ignoreAsk(bot.id, seq, isIgnored)}
+                      bridge={bridge}
+                    />
+                    <IconButton
+                      icon="arrowLeft"
+                      label={strings().remote.back}
+                      onClick={backToList}
+                      className="absolute top-3 left-3 z-[3]"
+                    />
+                  </div>
+                ) : (
+                  <PhoneBotList sidebar={sidebar} thread={harness.thread} unread={unread} onOpen={openBot} />
+                )}
+              </div>
+              <AnimatePresence>
+                {bot && isPanelOpen && (
+                  <PhoneSheet title={strings().remote.panelTitle(bot.name)} onClose={() => setIsPanelOpen(false)}>
+                    <BotPanel
+                      bot={bot}
+                      bots={sidebar.bots}
+                      entries={thread.entries}
+                      panel={thread.panel}
+                      tab={panelNav.tab}
+                      task={panelNav.task}
+                      ability={panelNav.ability}
+                      onTab={panelNav.changeTab}
+                      onAbility={panelNav.setAbility}
+                      onFill={(text) => fill(bot.id, text)}
+                      miniAppRuns={runs.runs.filter((run) => run.botId === bot.id)}
+                      thumbUrl={thumbUrl}
+                      onToggleRoutine={(routineId, isEnabled) =>
+                        harness.setRoutineEnabled(bot.id, routineId, isEnabled)
+                      }
+                      onOpenLibraryItem={(path) => harness.openLibraryItem(bot.id, path)}
+                    />
+                  </PhoneSheet>
+                )}
+              </AnimatePresence>
+              <AnimatePresence>
+                {skillFiles && (
+                  <SkillFilesDialog target={skillFiles} reader={bridge} onClose={() => setSkillFiles(null)} />
+                )}
+              </AnimatePresence>
+              <MiniAppHost
+                runs={runs}
+                dispatch={dispatchRuns}
+                bridge={bridge}
+                threadOf={harness.thread}
+                botName={(id) => sidebar.bots.find((candidate) => candidate.id === id)?.name ?? id}
+                onEditInChat={(run, app) => {
+                  openBot(run.botId)
+                  fill(run.botId, strings().app.editMiniApp(app.name))
+                }}
+              />
+              <ReplyNotice
+                reply={
+                  notice?.kind === 'reply' && replyBot ? { id: notice.id, bot: replyBot, text: notice.text } : undefined
+                }
+                onOpen={openBot}
+                onDismiss={notices.dismiss}
+              />
+            </SkillsContext>
+          </TasksContext>
         </NavigationContext>
       </BotActivityContext>
     </MotionConfig>

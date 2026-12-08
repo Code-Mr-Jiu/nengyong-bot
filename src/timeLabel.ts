@@ -12,8 +12,17 @@ export function timeLabel(at: number, now = Date.now()): string {
 /** 11月1日 9:05, never 昨天: for an image that is looked at days later. */
 export const dateTimeLabel = (at: number) => `${dateLabel(at)} ${clockLabel(at)}`
 
-export const dateLabel = (at: number) =>
-  new Date(at).toLocaleDateString(locale(), { timeZone: TIMEZONE, month: 'long', day: 'numeric' })
+export function dateLabel(at: number): string {
+  const language = locale()
+  const format =
+    dateFormats.get(language) ??
+    new Intl.DateTimeFormat(language, { timeZone: TIMEZONE, month: 'long', day: 'numeric' })
+  dateFormats.set(language, format)
+  return format.format(at)
+}
+
+// one per locale: building an Intl.DateTimeFormat per call is slow, and tests switch the language
+const dateFormats = new Map<string, Intl.DateTimeFormat>()
 
 /** 8:05 today, 昨天 / 明天 8:05 a day off, the date further away. */
 export function whenLabel(at: number, now: number): string {

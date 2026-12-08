@@ -2,6 +2,19 @@ import type { Strings } from '../../strings'
 
 export const releases: Strings['releases'] = {
   versions: {
+    '1.0.0-beta.6': {
+      title: 'Coding agents and more connectors',
+      others: [
+        'Several images sent in one message stack into one card that says how many; in the preview, page through them with ← →, the side buttons or the thumbnails below',
+        'With the message box empty, ↑ brings back what you sent to this bot and ↓ goes forward again, so you can edit and resend; only the text comes back, not attachments or quotes',
+        'Activity in the panel lists recently ended tasks without debug mode. With several tasks going, the island shows how many are running, queued and silent',
+        'The Updates page opens only the newest version and folds the earlier ones, with Expand all to open them; Check for updates moved beside the title',
+        'Dragging the sidebar, typing and streamed replies redraw only what changed, so long chats stay smooth',
+        'Compatible accounts read more shapes of model lists (such as services that list models by slug), and one malformed entry is skipped instead of losing the whole list',
+        'Connecting a NAS over WebDAV with its web admin address now says so on the spot instead of failing later with 405. When the top folder takes no new folder, the existing ones are listed to put it in; UGREEN defaults to home/NengyongBot and tells you where to find its WebDAV port',
+        'The Nengyong Key page is out of Settings until it launches',
+      ],
+    },
     '1.0.0-beta.5': {
       title: 'Daily automatic backups',
       others: [
@@ -55,6 +68,21 @@ export const releases: Strings['releases'] = {
     },
   },
   highlights: {
+    codingAgent: {
+      title: 'Coding agents: hand over the coding, watch it in the task live view',
+      text: "Add the coding agents installed on this computer in Settings · Connectors: Claude Code, Codex, Gemini CLI, OpenCode, Kimi Code, CodeBuddy, Pi, Oh My Pi and Antigravity. From then on, when a bot's background task needs code written, a bug fixed or tests run, it hands the work to one of them, which works in the folder you gave without asking you to confirm each step. Click a task's card in the chat or a task under Activity in the panel to open its live view: who is working, on which model, in which folder and for how long, and step by step what it read, changed and ran; you can also switch to a read-only terminal for its raw output. After 2 minutes with no output it tells you the task may be stuck, and you can wait or stop it; stopping ends every process it started. Click Go on under a finished or stopped task, and the next task picks up in the same session.",
+      alt: 'A task handed to Claude Code in the chat (Can PR #491 be merged); on the right its live view in the panel, with the model, folder and running time and, step by step, the commands it ran, the files it read and what it said; in the middle the raw output in the read-only terminal',
+    },
+    connectors: {
+      title: 'Connectors: everything bots can use, added in one place',
+      text: "Tools in Settings is now Connectors. Add connector opens a directory grouped into coding, design, docs, browser and dev, and you can search it: Figma, Notion, Linear, GitHub, Canva, Playwright, Chrome DevTools, Supabase, Sentry, CC GUI… Click one to see what it lets a bot do and how it connects, then add it; one that needs a login opens your browser to authorize, and the login is kept encrypted on this computer. For anything not in the directory, Add MCP takes an address, a command, or the whole JSON from the MCP server's instructions. If you use ego lite, add it and every bot's background tasks can open pages, click buttons and pull data in your ego lite. Click an added connector to see its tools and which bots use it, reconnect it or remove it.",
+      alt: 'Settings · Connectors: Claude Code, Codex, Playwright and a Notion not yet logged in, tagged CLI or MCP, beside the Add connector directory grouped into design, docs and browser',
+    },
+    library: {
+      title: "Library: read and edit a bot's files in the app",
+      text: "Click a file under Library in the panel, or a file link in a reply, and it opens in the app: the bot's files on the left, and on the right a preview of Markdown, JSON, CSV tables, images and web pages (in a sandbox with no network), or the source to edit directly. After you save, the bot knows what you changed on its next turn; if the bot changed the file while you were editing, you first see what it changed and then decide whose to keep. Version history lists every version by the bot and by you, shows what each one changed, and can restore any of them. Select a passage and click Ask it to change this: the passage goes into the message box with the file name and line numbers, ready for you to say what you want.",
+      alt: "The library dialog: the bot's files on the left and a sync plan draft previewed on the right; with a paragraph and a table selected, Ask it to change this appears below",
+    },
     backup: {
       title: 'Automatic backups: one a day, on this computer and in the cloud',
       text: 'Settings · Data now backs up automatically: once a day the database, library and skills are saved on this computer, and at the same time to the cloud if you like: WebDAV drives and NAS such as Jianguoyun, Synology, QNAP, UGREEN, ZSpace and fnOS, or Alibaba Cloud OSS, Tencent Cloud COS and Volcengine TOS. Unchanged files are stored only once, and before anything goes to the cloud it is encrypted on this computer with your backup password, so the cloud holds only data it cannot read. Each computer keeps its last 7 days, and several computers backing up to the same place do not overwrite each other. If backups fail 3 days in a row a notification tells you, and Back up now works any time. To go back to a day, click Restore from a backup and pick one; your current data is kept under a new name. On a new computer, connect the same place and enter the backup password to restore. Model accounts and keys are not in the backup.',

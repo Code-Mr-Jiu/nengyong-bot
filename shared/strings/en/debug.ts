@@ -23,6 +23,7 @@ export const debug: Strings['debug'] = {
       'skill-answer': 'Skill answers',
       'duty-answer': 'Duty answers',
       'ask-ignored': 'Ignored asks',
+      'file-edit': 'Library edits',
       'from-bot': 'Handed over',
       routine: 'Routines',
     },

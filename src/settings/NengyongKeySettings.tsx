@@ -1,5 +1,5 @@
 import { strings } from '../../shared/strings'
-import appIcon from './appIcon.webp'
+import appIcon from '../appIcon.webp'
 
 /** Nengyong Key: a placeholder until the service at api.nengyongbot.com opens; it says how it will work. */
 export function NengyongKeySettings() {

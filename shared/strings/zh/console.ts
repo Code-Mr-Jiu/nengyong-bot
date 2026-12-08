@@ -265,7 +265,8 @@ export const console_ = {
     minClient: '最低客户端版本',
     minClientHint: '低于它的客户端拿 426，留空不限制。',
     allowCommands: '平台任务允许命令工具',
-    allowCommandsHint: '外来指令会自动开工：run_command / fetch_url 是注入风险下唯一的硬缓解，开了就没有了。',
+    allowCommandsHint:
+      '外来指令会自动开工：run_command / fetch_url / run_coding_agent 是注入风险下唯一的硬缓解，开了就没有了。',
     commandsDefaultOff: '默认关',
     fileMegabytes: '单文件上限',
     filesPerDelegation: '每委派附件数',

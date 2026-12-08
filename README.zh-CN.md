@@ -19,14 +19,28 @@
 
 [English](./README.md) · 简体中文
 
-[快速开始](#快速开始) · [功能](#功能) · [安全与隐私](#安全与隐私) · [已知限制](#已知限制) · [开发](#开发) · [反馈](#反馈)
+[赞助商](#赞助商) · [快速开始](#快速开始) · [功能](#功能) · [安全与隐私](#安全与隐私) · [已知限制](#已知限制) · [开发](#开发) · [反馈](#反馈)
 
 </div>
 
 Nengyong Bot 是一个在本机运行的桌面应用。你在侧边栏里养一群 Bot，每个管一件事：要动手的活交给后台任务，到点的事按例行任务自动跑，做成过的做法存成流程，结果可以做成能点的小程序，结论都回到聊天里。
 
-> [!NOTE]
-> **1.0 Beta。** 功能和数据格式都可能变，升级前建议先在「设置 · 数据」导出一份备份。Beta 期间只收 [Issue](https://github.com/zhukunpenglinyutong/nengyong-bot/issues)，暂不接受 Pull Request，见[反馈](#反馈)。
+---
+
+## 赞助商
+
+<table>
+<tr>
+<td width="210" align="center"><a href="https://hunyuan.tencent.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/sponsors/hunyuan-dark.svg" /><img src="./docs/images/sponsors/hunyuan-light.svg" alt="腾讯混元" width="184" /></picture></a></td>
+<td><a href="https://hunyuan.tencent.com/"><b>腾讯混元（Tencent Hunyuan）</b></a>是腾讯自研的大模型，具备强大的中文创作、复杂语境下的逻辑推理和可靠的任务执行能力，覆盖生文、生图、生视频和生 3D 等多模态能力。</td>
+</tr>
+<tr>
+<td width="210" align="center"><a href="https://klingai.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/sponsors/kling-dark.svg" /><img src="./docs/images/sponsors/kling-light.svg" alt="可灵 AI" width="184" /></picture></a></td>
+<td><a href="https://klingai.com/"><b>可灵 AI</b></a> 是快手推出的 AI 创意生产力平台，提供原生 4K 视频生成、动作控制、首尾帧、图片生成等 AI 创作能力，助力灵感成真。</td>
+</tr>
+</table>
+
+> 想出现在这里？赞助合作请联系 [kz298@nau.edu](mailto:kz298@nau.edu?subject=Nengyong%20Bot%20Sponsorship)
 
 ---
 
@@ -66,6 +80,7 @@ npm run dev     # 只在浏览器里看界面，用演示数据，不用接模�
 <summary>细节</summary>
 
 - 输入框里打 `@` 从菜单选一个 Bot，发出去是 `@名字`，Bot 按名字认出是谁；回复里提到的 Bot 显示成头像加名字，点一下打开它。
+- 输入框为空时按 `↑` 回溯当前 Bot 的历史用户消息，按 `↓` 往后看，翻过最新一条回到空输入框。连着发的相同消息只回溯一次，多行历史文本只在开头或末尾切换历史。回溯只填入文字，可修改后发送，不恢复旧附件或引用。
 - Bot 正在回复时你接着发的消息会排队，这一轮结束后一起读、只回一次。
 - 悬停消息点「回复」可以引用那一条；按住消息进入多选，可以一起删除、复制，或做成一张分享图片。
 - 聊天顶部的黑色胶囊是灵动岛：平时显示 Bot 和它的等级，有后台任务时显示任务；任务结束、别的 Bot 回复、升级、学会新流程时，它会变形提示一下。
