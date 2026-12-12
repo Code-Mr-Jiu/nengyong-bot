@@ -20,7 +20,6 @@ interface SidebarContextValue {
   setEditing: (editing: Editing) => void
   openBotMenu: (event: MouseEvent, bot: Bot, canRename?: boolean) => void
   openSectionMenu: (event: MouseEvent, section: Section) => void
-  letGo: (bot: Bot) => void // asks before it leaves for the recycle bin
   searchChats: NengyongBotBridge['searchChats']
   mainBadge: ReactNode
 }

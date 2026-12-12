@@ -17,7 +17,7 @@ import { SidebarContext } from './SidebarContext'
 import { SidebarList } from './SidebarList'
 import { SidebarRail } from './SidebarRail'
 import { resolveDrag, resolveKey, SIDEBAR_MAX, type SidebarLayout } from './sidebarLayout'
-import { letGoConfirmation, sidebarMenu } from './sidebarMenu'
+import { sidebarMenu } from './sidebarMenu'
 import { createBot } from './sidebarState'
 import { useSidebarMenus } from './useSidebarMenus'
 import { strings } from '../../shared/strings'
@@ -143,7 +143,6 @@ export function Sidebar({
         setEditing: menus.setEditing,
         openBotMenu: menus.openBotMenu,
         openSectionMenu: menus.openSectionMenu,
-        letGo: (bot) => menus.setConfirmation(letGoConfirmation(bot, onSidebarChange)),
         searchChats: onSearchChats,
         mainBadge,
       }}

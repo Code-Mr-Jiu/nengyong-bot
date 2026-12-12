@@ -560,13 +560,10 @@ describe('sleeping bots', () => {
     expect(screen.getByRole('textbox', { name: '跟 家庭记账 说点什么' })).toBeInTheDocument()
   })
 
-  it('lists only the sleeping bots from their count in the search field, each one able to be let go', async () => {
+  it('keeps the sleeping bot count out of the search field', async () => {
     const { user } = renderDemoApp()
-    await user.click(await screen.findByRole('button', { name: '只看睡着了的 Bot（1 个）' }))
-    expect(screen.getByText('睡着了 · 1 个')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /健身教练/ })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '让“家庭记账”离职' }))
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '离职' }))
-    expect(screen.queryByRole('button', { name: /家庭记账/ })).not.toBeInTheDocument()
+    await user.hover(await screen.findByRole('button', { name: '家庭记账' }))
+    await screen.findByText('睡着了')
+    expect(screen.queryByRole('button', { name: /只看睡着了的 Bot/ })).not.toBeInTheDocument()
   })
 })
