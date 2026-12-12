@@ -477,6 +477,8 @@ export function createDemoBridge(): AppBridge {
     uninstallPlatform: webOnly,
     applyPlatform: webOnly,
     setPlatformPrefs: webOnly,
+    setExposure: webOnly,
+    getDirectory: webOnly,
     installUpdate: webOnly,
     onEvent(listener) {
       listeners.add(listener)

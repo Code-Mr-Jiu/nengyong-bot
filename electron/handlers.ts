@@ -53,6 +53,7 @@ import { saveLanguage } from './language'
 import { MiniAppId, Version } from './libraryResponses'
 import { createMcpLoginStore } from './mcpLogins'
 import { createModelServices } from './modelServices'
+import { adoptButlerDefaults } from './butlerDefaults'
 import { createPlatformLink } from './platformLink'
 import { createPlatformStore } from './platformStore'
 import { createPlatformHandlers } from './platformHandlers'
@@ -90,10 +91,12 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
   const modelServices = createModelServices(home)
   const workspace = createWorkspace(path.join(dataDir, LIBRARY_DIR), previousLibrary)
   const platformStore = createPlatformStore(home)
+  let platformApi: ReturnType<typeof createPlatformHandlers> | null = null
   const platformLink = createPlatformLink({
     store: platformStore,
     clientVersion: app.getVersion(),
     emit,
+    cardInputOf: (localBotId) => platformApi?.cardInputOf(localBotId) ?? null,
   })
   const limits = createLimits(home)
   const okrMode = createOkrMode(home, store, emit)
@@ -124,6 +127,7 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
     window,
     botName: (botId) => store.get().bots[botId]?.name ?? APP_NAME,
     onOpen: (botId) => emit({ kind: 'open-bot', botId }),
+    onOpenPlatform: () => emit({ kind: 'open-platform' }),
   })
   const skills = createSkills({ dir: path.join(dataDir, SKILLS_DIR), store, emit })
   const harness = createHarness({
@@ -156,10 +160,22 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
     return view
   }
 
-  // ---- 平台协作：安装、准入与偏好（桥方法在 platformHandlers.ts）----
+  // ---- 平台协作：管家、名片对账与桥方法（委派的落地随委派进来）----
 
-  const platform = createPlatformHandlers({ platformLink })
-  // 有许可就接上 SSE；审批中的申请接着轮询。启动路径只有这里走
+  const platform = createPlatformHandlers({
+    store,
+    mcpConfigured: () => mcp.configured(),
+    searchKey: () => modelServices.searchKey(),
+    platformStore,
+    platformLink,
+    createButlerPublic: () => harness.createButler(),
+    removeButlerPublic: () => harness.removeButler(),
+  })
+  if (platformStore.isInstalled()) {
+    harness.createButler()
+    adoptButlerDefaults(platformStore)
+  }
+  // 有许可就接上：SSE、对账、名片同步都依赖这条启动路径
   platformLink.start()
 
   const handlers = {
@@ -281,9 +297,14 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
       const shown = store.saveSidebar(parsed)
       for (const { id } of parsed.bots)
         if (!known.has(id) && id !== MAIN_BOT_ID) emit({ kind: 'entry', botId: id, entry: welcome(store, id) })
+      platform.afterSidebarChange()
       return shown
     },
-    deleteBot: (botId) => harness.deleteBot(BotId.parse(botId)),
+    deleteBot: async (botId) => {
+      const id = BotId.parse(botId)
+      await platform.beforeBotDeleted(id)
+      harness.deleteBot(id)
+    },
     getModelServices: () => modelServices.view(),
     listModels: (accountId) => modelServices.listModels(accountId),
     saveAccount: async (input, use) => withModelsShown(await modelServices.saveAccount(input, use)),
@@ -326,6 +347,7 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
     installUpdate: updates.installUpdate,
   } satisfies Partial<Record<keyof AppBridge, Handler>>
 
+  platformApi = platform
   return {
     handlers: { ...handlers, ...platform.handlers },
     harness,

@@ -193,6 +193,8 @@ export function createRemoteBridge(): { bridge: AppBridge; connection: Connectio
     uninstallPlatform: desktopOnly,
     applyPlatform: desktopOnly,
     setPlatformPrefs: desktopOnly,
+    setExposure: desktopOnly,
+    getDirectory: desktopOnly,
     installUpdate: desktopOnly,
     onEvent(listener) {
       listeners.add(listener)

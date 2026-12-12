@@ -104,6 +104,8 @@ const bridge: AppBridge = {
   uninstallPlatform: () => ipcRenderer.invoke('app:uninstallPlatform'),
   applyPlatform: (input) => ipcRenderer.invoke('app:applyPlatform', input),
   setPlatformPrefs: (prefs) => ipcRenderer.invoke('app:setPlatformPrefs', prefs),
+  setExposure: (items) => ipcRenderer.invoke('app:setExposure', items),
+  getDirectory: () => ipcRenderer.invoke('app:getDirectory'),
   onEvent: (cb) => {
     const listener = (_e: IpcRendererEvent, event: HarnessEvent) => cb(event)
     ipcRenderer.on('app:event', listener)

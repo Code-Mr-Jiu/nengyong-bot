@@ -1,6 +1,8 @@
 import type { HeadersInit } from 'undici-types'
 import { z } from 'zod'
+import { DirectoryView } from '../shared/platform/directory'
 import { PlatformEvent } from '../shared/platform/events'
+import { CardInput } from '../shared/platform/requests'
 import { MeView } from '../shared/platform/org'
 import { strings } from '../shared/strings'
 import { newId } from '../shared/newId'
@@ -163,6 +165,16 @@ export function createClient(options: ClientOptions) {
         headers: { 'x-device-code': deviceCode, 'content-type': 'application/json' },
       }),
     me: async () => MeView.parse(await request('/v1/me')),
+    directory: async (query = '') => DirectoryView.parse(await request(`/v1/directory${query}`)),
+    putCard: async (localBotId: string, input: z.infer<typeof CardInput>) =>
+      MeView.parse(
+        await request(`/v1/bots/${encodeURIComponent(localBotId)}/card`, {
+          method: 'PUT',
+          body: JSON.stringify(input),
+        }),
+      ),
+    deleteCard: async (localBotId: string) =>
+      MeView.parse(await request(`/v1/bots/${encodeURIComponent(localBotId)}/card`, { method: 'DELETE' })),
   }
 }
 

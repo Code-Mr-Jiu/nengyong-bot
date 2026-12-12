@@ -1,4 +1,5 @@
 import type { AppBridge } from '../../shared/bridge'
+import type { ExposureItem } from '../../shared/platform/exposure'
 import type { PlatformUi } from './platformState'
 
 /** 平台域的动作集：useHarness 持有状态与订阅，界面从这里拿动作。失败原样抛给调用方（对话框里就地显示）。 */
@@ -10,9 +11,11 @@ export interface PlatformActions {
   state: PlatformUi
   dispatch: (event: import('./platformState').PlatformEvent) => void
   refresh: () => Promise<void>
+  loadDirectory: () => Promise<void>
   install: () => Promise<void>
   uninstall: () => Promise<void>
   apply: (input: Parameters<AppBridge['applyPlatform']>[0]) => Promise<void>
+  setExposure: (items: ExposureItem[]) => Promise<void>
   setPrefs: (prefs: Parameters<AppBridge['setPlatformPrefs']>[0]) => Promise<void>
 }
 
@@ -30,9 +33,11 @@ export function platformActions(
       const view = await bridge.getPlatform()
       dispatch({ kind: 'platform', view })
     },
+    loadDirectory: async () => dispatch({ kind: 'directory', directory: await bridge.getDirectory() }),
     install: async () => dispatch({ kind: 'platform', view: await bridge.installPlatform() }),
     uninstall: () => bridge.uninstallPlatform(),
     apply: async (input) => dispatch({ kind: 'platform', view: await bridge.applyPlatform(input) }),
+    setExposure: async (items) => dispatch({ kind: 'platform', view: await bridge.setExposure(items) }),
     setPrefs: async (prefs) => dispatch({ kind: 'platform', view: await bridge.setPlatformPrefs(prefs) }),
   }
 }

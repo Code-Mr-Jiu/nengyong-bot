@@ -1,11 +1,15 @@
-import type { RoutingMode } from '../shared/platform/exposure'
-import type { PlatformView } from '../shared/platform/view'
+import type { DirectoryView } from '../shared/platform/directory'
+import { CardInput } from '../shared/platform/requests'
+import type { ExposureItem, RoutingMode } from '../shared/platform/exposure'
+import type { PlatformNotice, PlatformView } from '../shared/platform/view'
 import type { OrgSettings } from '../shared/platform/org'
 import type { HarnessEvent } from '../shared/bridge'
 import { strings } from '../shared/strings'
 import { createClient, PlatformHttpError, type PlatformClient } from './platformClient'
 import { createAdmission } from './platformAdmission'
+import { butlerDefaults } from './butlerDefaults'
 import type { PlatformSaved, PlatformStore } from './platformStore'
+import { reconcileCards } from './platformSync'
 
 /** 平台连接：准入申请与轮询、许可存取、出站 SSE、重连退避、cursor 续传（模式照 lanServer/lanAccess）。
  * 委派怎么执行在 harness/delegations，这里只送信。 */
@@ -17,6 +21,8 @@ interface PlatformLinkOptions {
   store: PlatformStore
   clientVersion: string
   emit: (event: HarnessEvent) => void
+  /** 本地 bot 现状（handlers 组装：sidebar 的 look + brain 的能力）。null = 本地没有这个 bot。 */
+  cardInputOf: (localBotId: string) => Record<string, unknown> | null
 }
 
 export function createPlatformLink(options: PlatformLinkOptions) {
@@ -27,6 +33,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
     clientVersion: options.clientVersion,
   })
   let connection: { kind: PlatformView['connection']['kind']; message?: string; blocked?: string } = { kind: 'off' }
+  let directory: DirectoryView = { users: [] }
   let role: 'admin' | 'user' = 'user'
   let meName = ''
   let orgName = ''
@@ -38,6 +45,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
   const saved = () => store.view()
   cursor = saved()?.cursor ?? 0
   const emitView = () => emit({ kind: 'platform', view: view() })
+  const notice = (value: PlatformNotice) => emit({ kind: 'platform-notice', notice: value })
 
   function view(): PlatformView {
     const state = saved()
@@ -62,9 +70,9 @@ export function createPlatformLink(options: PlatformLinkOptions) {
     }
   }
 
-  /** 安装：写入骨架并进入未接入状态；准入走 apply。
+  /** 安装：写入骨架并让平台管家接手缺省，进入未接入状态；准入走 apply。
    * 一次写完、只推这一次：分几步写的话，返回值可能先于中间几步的视图到达，界面就停在中间那一步上。 */
-  function install(): PlatformView {
+  function install(butlerId: string): PlatformView {
     if (saved()) return view()
     const skeleton: PlatformSaved = {
       serverUrl: '',
@@ -74,7 +82,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
       routingMode: 'butler',
       autoStart: false,
       adminBotId: null,
-      butlerBotId: null,
+      butlerBotId: butlerId,
       butlerDefaultsVersion: 0,
       usageReport: false,
       delivered: [],
@@ -82,22 +90,25 @@ export function createPlatformLink(options: PlatformLinkOptions) {
       cursor: 0,
       admission: { kind: 'none' },
     }
-    store.write(skeleton)
+    store.write(butlerDefaults(skeleton, strings().platform.settings.butlerBio) ?? skeleton)
     connection = { kind: 'off' }
     emitView()
     return view()
   }
 
-  /** 卸载：尽力告知平台、清掉凭据与缓存。 */
-  async function uninstall() {
+  /** 卸载：尽力告知平台、移除管家、清掉凭据与缓存。 */
+  async function uninstall(removeButler: () => void) {
     stopStreams()
     try {
       await client.delete('/v1/me')
     } catch {
       /* 平台不可达也照删本地（尽力而为） */
     }
+    removeButler()
     store.remove()
     connection = { kind: 'off' }
+    directory = { users: [] }
+    emit({ kind: 'directory', directory })
     meName = ''
     orgName = ''
     org = null
@@ -128,6 +139,12 @@ export function createPlatformLink(options: PlatformLinkOptions) {
     stopPolling()
     stopSse?.()
     stopSse = null
+  }
+
+  const cardInput = (localBotId: string, bio: string, receiving: boolean) => {
+    const input = options.cardInputOf(localBotId)
+    if (!input) throw new Error(strings().platform.errors.botMissing(localBotId))
+    return CardInput.parse({ ...input, bio, isDefaultReceiving: receiving })
   }
 
   /** 出站 SSE：断线退避重连，重连带 cursor 补缺口。 */
@@ -162,6 +179,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
           connection = { kind: 'online' }
           emitView()
           void refreshMe()
+          void reconcile()
         },
       )
       throw new PlatformHttpError(0, strings().platform.connection.offlineRetry) // openEvents 正常返回也是断线，交给重连
@@ -188,6 +206,53 @@ export function createPlatformLink(options: PlatformLinkOptions) {
         if (stopSse && !controller.signal.aborted) void connect()
       }, delay)
     }
+  }
+
+  /** 重连后的对账：名片 diff、名录对齐。 */
+  async function reconcile() {
+    const state = saved()
+    if (!state?.license) return
+    try {
+      await reconcileCards(client, state.exposure, cardInput)
+      directory = await client.directory()
+      emit({ kind: 'directory', directory })
+    } catch {
+      /* 对账失败等下条事件或下次重连 */
+    }
+  }
+
+  /** 清单与角色变更：diff 同步名片；接收 bot 失效时自动换（提示走 notice）。 */
+  async function setExposure(exposure: ExposureItem[], mainBotId: string): Promise<PlatformView> {
+    const state = saved()
+    if (!state) throw new Error(strings().platform.errors.notInstalled)
+    const previous = state.receivingBotId
+    const stillThere = exposure.some((item) => item.localBotId === previous)
+    const receiving =
+      exposure.find((item) => item.isDefaultReceiving)?.localBotId ??
+      (stillThere
+        ? previous
+        : exposure.some((item) => item.localBotId === mainBotId)
+          ? mainBotId
+          : (exposure[0]?.localBotId ?? null))
+    store.write({ ...state, exposure, receivingBotId: receiving })
+    try {
+      await reconcileCards(client, exposure, cardInput)
+      if (previous !== null && receiving !== null && receiving !== previous) {
+        const name = options.cardInputOf(receiving)?.name
+        notice({ kind: 'butler-fallback', name: typeof name === 'string' ? name : receiving })
+      }
+    } catch (error) {
+      emitView()
+      throw error
+    }
+    emitView()
+    return view()
+  }
+
+  const getDirectory = async () => {
+    directory = await client.directory()
+    emit({ kind: 'directory', directory })
+    return directory
   }
 
   /** me 里的名字、组织设置、角色：连接后刷新。 */
@@ -237,6 +302,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
   /** 把平台域的缓存快照重发给渲染层：窗口（重）加载后订阅晚于事件发的那些，靠这里补齐。 */
   const resend = () => {
     emit({ kind: 'platform', view: view() })
+    emit({ kind: 'directory', directory })
   }
 
   return {
@@ -246,9 +312,22 @@ export function createPlatformLink(options: PlatformLinkOptions) {
     install,
     uninstall,
     apply: (input: Parameters<typeof admission.apply>[0]) => admission.apply(input).then(() => view()),
+    setExposure,
     setPrefs,
     connect,
+    reconcile,
     refreshMe,
+    getDirectory,
+    /** 本地 bot 的增删改后跑一次：diff 出要补的名片变更（改名/改外形/删除）。 */
+    syncCards: async () => {
+      const state = saved()
+      if (!state?.license) return
+      try {
+        await reconcileCards(client, state.exposure, cardInput)
+      } catch {
+        /* 离线就算了：下次重连再对账 */
+      }
+    },
   }
 }
 
