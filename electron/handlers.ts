@@ -48,13 +48,14 @@ import type { ModelServicesView } from '../shared/modelServices'
 import { SidebarState, unreadTotal } from '../shared/sidebar'
 import { SKILL_FILE, SkillName, SkillRef, SkillUploadKind } from '../shared/skill'
 import { type ModelPrice, ModelName, Price } from '../shared/usage'
+import { adoptButlerDefaults } from './butlerDefaults'
 import { LIBRARY_DIR, SKILLS_DIR } from './dataDir'
 import { saveLanguage } from './language'
 import { MiniAppId, Version } from './libraryResponses'
 import { createMcpLoginStore } from './mcpLogins'
 import { createModelServices } from './modelServices'
-import { adoptButlerDefaults } from './butlerDefaults'
 import { createPlatformLink } from './platformLink'
+import type { PlatformDelegate } from '../harness/delegations'
 import { createPlatformStore } from './platformStore'
 import { createPlatformHandlers } from './platformHandlers'
 import { createNotifier } from './notifications'
@@ -91,12 +92,16 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
   const modelServices = createModelServices(home)
   const workspace = createWorkspace(path.join(dataDir, LIBRARY_DIR), previousLibrary)
   const platformStore = createPlatformStore(home)
+  let platformDelegate: PlatformDelegate | null = null
   let platformApi: ReturnType<typeof createPlatformHandlers> | null = null
   const platformLink = createPlatformLink({
     store: platformStore,
+    workspace,
     clientVersion: app.getVersion(),
     emit,
+    delegate: () => platformDelegate,
     cardInputOf: (localBotId) => platformApi?.cardInputOf(localBotId) ?? null,
+    onDelegationResult: (delegation) => platformApi?.deliverDelegationResult(delegation),
   })
   const limits = createLimits(home)
   const okrMode = createOkrMode(home, store, emit)
@@ -141,6 +146,7 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
     codingAgents,
     cliTools,
     skills,
+    platformLink: () => (platformStore.isInstalled() ? platformLink.facade() : null),
     emit: (event) => {
       emit(event)
       notify(event)
@@ -160,22 +166,28 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
     return view
   }
 
-  // ---- 平台协作：管家、名片对账与桥方法（委派的落地随委派进来）----
+  // ---- 平台协作：委派落地、名片组装、用量汇总（助手与桥方法在 platformHandlers.ts）----
 
+  platformDelegate = harness.platform
   const platform = createPlatformHandlers({
     store,
+    limits: () => limits.get(),
     mcpConfigured: () => mcp.configured(),
     searchKey: () => modelServices.searchKey(),
+    harness: {
+      platform: harness.platform,
+      deliverEntry: harness.deliverEntry,
+      createButlerPublic: () => harness.createButler(),
+      removeButlerPublic: () => harness.removeButler(),
+    },
     platformStore,
     platformLink,
-    createButlerPublic: () => harness.createButler(),
-    removeButlerPublic: () => harness.removeButler(),
   })
   if (platformStore.isInstalled()) {
     harness.createButler()
     adoptButlerDefaults(platformStore)
   }
-  // 有许可就接上：SSE、对账、名片同步都依赖这条启动路径
+  // 有许可就接上：SSE、对账、管理员角色、用量上报都依赖这条启动路径
   platformLink.start()
 
   const handlers = {

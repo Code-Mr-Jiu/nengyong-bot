@@ -1,8 +1,9 @@
-import type { Delegation, DelegationStatus } from './delegation'
-import type { ExposureItem, RoutingMode } from './exposure'
+import { strings } from '../strings'
+import { z } from 'zod'
+import { Delegation, type DelegationStatus } from './delegation'
 import type { MeView, OrgSettings } from './org'
 import type { SharedFlow } from './sharedFlow'
-import { strings } from '../strings'
+import type { ExposureItem, RoutingMode } from './exposure'
 
 /** 桌面端平台域的视图与事件：bridge 的载荷，渲染进程用它拼平台域界面。 */
 
@@ -33,6 +34,11 @@ export interface PlatformView {
   admissionReason: string // the admin's reason, when rejected
 }
 
+export interface BoardView {
+  sent: Delegation[]
+  received: Delegation[]
+}
+
 /** 岛通知与系统通知的平台域来源；平台菜单角标也由它们累计。 */
 export type PlatformNotice =
   | { kind: 'delegation-received'; delegation: Delegation }
@@ -52,6 +58,21 @@ export type PlatformNotice =
   | { kind: 'org-notice'; title: string; text: string }
   | { kind: 'reminded'; id: string; fromUserName: string }
   | { kind: 'butler-fallback'; name: string } // the receiving bot fell back to this one; the user should know
+
+/** 从 Entry 联合里挑出委派路由卡的类型别名（聊天行用）。 */
+export type ExtractEntry<K extends string> = import('../../shared/bridge').Entry extends infer E
+  ? E extends { kind: K }
+    ? E
+    : never
+  : never
+
+/** One conclusion the platform has not accepted yet (offline, restart), replayed on reconnect; stored in platform.bin. */
+export interface PendingResult {
+  delegationId: string
+  status: 'done' | 'failed'
+  text: string
+  files: string[]
+}
 
 /** 通知里给用户看的一句话：岛通知与系统通知共用（electron/notifications 读它）。 */
 export function noticeText(notice: PlatformNotice): string {
@@ -84,3 +105,9 @@ export function noticeText(notice: PlatformNotice): string {
       return strings().platform.notice.receivingFallback(notice.name)
   }
 }
+
+/** bridge 里视图走 interface，客户端解析走这份 schema（两边同一个出处）。 */
+export const BoardViewSchema = z.object({
+  sent: z.array(Delegation),
+  received: z.array(Delegation),
+})

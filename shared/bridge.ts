@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import type { AttachmentFile } from './attachment'
 import type { BackupSnapshotView, BackupTargetInput, BackupView, SavedBackupTarget } from './backup'
+import type { Delegation } from './platform/delegation'
+import type { ExposureItem } from './platform/exposure'
 import { Bot, type NewBot, type SectionByName } from './bot'
 import type { ChatSearchRequest, ChatSearchResult } from './chatSearch'
 import type { ContextView, Trace } from './debug'
@@ -11,9 +13,8 @@ import type { Limits } from './limits'
 import type { Language } from './language'
 import type { MiniApp } from './miniApp'
 import type { AccountInput, AccountUse, ModelChoice, ModelServicesView } from './modelServices'
+import type { BoardView, PlatformNotice, PlatformView } from './platform/view'
 import type { DirectoryView } from './platform/directory'
-import type { ExposureItem } from './platform/exposure'
-import type { PlatformNotice, PlatformView } from './platform/view'
 import type { SidebarState } from './sidebar'
 import type { SkillFileView, SkillOffer, SkillRef, SkillUploadKind, SkillView } from './skill'
 import type { TaskAgent, TaskProcess } from './taskProcess'
@@ -137,11 +138,23 @@ export interface AppBridge {
   // 平台协作插件：安装后才有后面这些；未安装时应用与个人版完全一致
   getPlatform: () => Promise<PlatformView>
   installPlatform: () => Promise<PlatformView> // the sidebar grows the 平台 menu; admission comes next
-  uninstallPlatform: () => Promise<void> // clears platform.bin and cache, tells the platform best effort
+  uninstallPlatform: () => Promise<void> // clears platform.bin and cache, tells the platform best effort, removes the butler
   applyPlatform: (input: PlatformApplyInput) => Promise<PlatformView> // files the admission application; polls while waiting
-  setPlatformPrefs: (prefs: PlatformPrefs) => Promise<PlatformView>
   setExposure: (items: ExposureItem[]) => Promise<PlatformView> // the whole list, re-synced as a diff
+  setPlatformPrefs: (prefs: PlatformPrefs) => Promise<PlatformView>
   getDirectory: () => Promise<DirectoryView>
+  getBoard: () => Promise<BoardView>
+  sendDelegation: (input: SendDelegationInput) => Promise<Delegation> // attachments upload first; queued while offline
+  cancelDelegation: (id: string) => Promise<Delegation> // the sender, before acceptance
+  approveDelegation: (id: string) => Promise<Delegation> // the sender, once delivered
+  reworkDelegation: (id: string, note: string) => Promise<Delegation> // the sender sends it back for another round
+  closeDelegation: (id: string) => Promise<Delegation> // the sender stops waiting for a verdict
+  relayDelegation: (id: string, toUserId: string, toBotId: string | null) => Promise<Delegation> // the receiver, before work starts
+  answerDelegationConfirmation: (delegationId: string, confirmationId: string, answer: string) => Promise<void> // the sender answers a mid-run question
+  remindDelegation: (id: string) => Promise<void> // the sender, one per delegation per hour
+  rejectDelegation: (id: string, reason: string) => Promise<Delegation> // the receiver, before the task starts
+  stopDelegation: (id: string) => Promise<Delegation> // the receiver aborts: local stop + platform failed
+  assignDelegation: (id: string, botId: string) => Promise<void> // the receiver starts the work by hand: a localBotId from the routing card
   onEvent: (cb: (e: HarnessEvent) => void) => () => void
 }
 
@@ -198,6 +211,36 @@ export const Entry = z.discriminatedUnion('kind', [
   }),
   z.object({ ...stamp, kind: z.literal('from-bot'), from: z.string(), text: z.string() }), // a task's brief; in older chats, a request from another bot
   z.object({ ...stamp, kind: z.literal('routine'), name: z.string(), text: z.string() }),
+  // a platform delegation that arrived for the hub (the platform butler) to take in: the model suggests a runner from
+  // the candidates, the user picks one on the card or declines it while it waits; the line folds into its outcome
+  z.object({
+    ...stamp,
+    kind: z.literal('delegation-request'),
+    delegationId: z.string(),
+    fromUserName: z.string(),
+    fromBotName: z.string().optional(),
+    title: z.string(),
+    instruction: z.string(),
+    recommendedBotId: z.string(),
+    recommendedBotName: z.string(),
+    candidates: z.array(z.object({ botId: z.string(), name: z.string() })),
+    attachments: z.array(z.string()).optional(), // library paths
+    deadlineAt: z.number().optional(),
+    round: z.number().int().min(2).optional(), // a rework runs the round again; absent on the first
+    reworkNote: z.string().optional(), // why the sender sent it back
+    lastResult: z.string().optional(), // the conclusion of the round before
+  }),
+  // a platform delegation this chat's bot started to run as a background task, from the routing card: the chat shows
+  // a line for it, as it does for a task the bot started itself; the conclusion follows as a task-result
+  z.object({
+    ...stamp,
+    kind: z.literal('delegation-run'),
+    delegationId: z.string(),
+    taskId: z.string(),
+    fromUserName: z.string(),
+    fromBotName: z.string().optional(),
+    title: z.string(),
+  }),
   TaskResult.extend(stamp),
   // the user's answer to an install card in this chat: the skills ticked, installed on `botId`; none when turned down
   z.object({
@@ -273,10 +316,11 @@ export type HarnessEvent =
   | { kind: 'pairing'; request: PairingRequest | null } // a device asks to be let in; null once answered or expired
   | { kind: 'update-progress'; percent: number; transferredBytes: number; totalBytes: number } // installUpdate downloading
   | { kind: 'update-error'; message: string } // electron-updater gave up: after installUpdate answered, nothing else says so
-  // 平台协作域：view 是连接与设置的全量快照，notice 走岛通知与系统通知，名录是缓存好的列表
+  // 平台协作域：view 是连接与设置的全量快照，notice 走岛通知与系统通知，名录/任务板/流程库是缓存好的列表
   | { kind: 'platform'; view: PlatformView }
   | { kind: 'platform-notice'; notice: PlatformNotice }
   | { kind: 'directory'; directory: DirectoryView }
+  | { kind: 'board'; board: BoardView }
   | { kind: 'open-platform' } // a system notification about the platform was clicked
 
 /** What GitHub Releases has: its newest version, and whether that is newer than the one running. */
@@ -350,6 +394,7 @@ export interface TaskView {
   model?: string // what it is set to run on; undefined: the main model
   failureReason?: string // why it failed, when it did
   amendments?: z.infer<typeof TaskAmendment>[]
+  platform?: { delegationId: string; fromUserName: string } // a delegation from the platform it runs for
 }
 
 /** 准入向导一次带齐的东西：地址、名字、清单、接收 bot。 */
@@ -369,6 +414,15 @@ export interface PlatformPrefs {
   adminBotId?: string | null
   butlerBotId?: string | null
   usageReport?: boolean
+}
+
+interface SendDelegationInput {
+  toUserId: string
+  toBotId: string | null
+  title: string
+  instruction: string
+  attachments: AttachmentFile[]
+  deadlineAt: string | null
 }
 
 /** The models a bot works with, for its panel: shown there, changed only by asking the bot in its chat. */

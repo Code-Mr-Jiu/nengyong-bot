@@ -38,7 +38,7 @@ interface Options {
 export function useHarness(bridge: AppBridge, options: Options) {
   const [threads, dispatch] = useReducer(harnessState, {})
   const [platformUi, dispatchPlatform] = useReducer(platformState, INITIAL_PLATFORM)
-  const loadedConnection = useRef(false) // 连上后名录拉一次
+  const loadedConnection = useRef(false) // 连上后名录/任务板/流程库拉一次
   const [limits, setLimits] = useState(DEFAULT_LIMITS)
   const [isOkrOn, setIsOkrOn] = useState(false)
   const [streamedReplies] = useState(createStreamedReplies)
@@ -134,11 +134,15 @@ export function useHarness(bridge: AppBridge, options: Options) {
       // 平台域有自己的 reducer（src/platform/platformState.ts）
       case 'platform':
         dispatchPlatform(event)
-        // 刚连上：名录拉一次（事件回调里做副作用是允许的）
+        // 刚连上：名录、任务板、流程库各拉一次（事件回调里做副作用是允许的）
         if (event.view.connection.kind === 'online' && !loadedConnection.current) {
           loadedConnection.current = true
           bridge.getDirectory().then(
             (directory) => dispatchPlatform({ kind: 'directory', directory }),
+            () => undefined,
+          )
+          bridge.getBoard().then(
+            (board) => dispatchPlatform({ kind: 'board', board }),
             () => undefined,
           )
         }
@@ -148,6 +152,7 @@ export function useHarness(bridge: AppBridge, options: Options) {
         options.onPlatformNotice?.(event.notice)
         return dispatchPlatform(event)
       case 'directory':
+      case 'board':
         return dispatchPlatform(event)
       case 'open-platform':
         return options.onOpenPlatform?.()

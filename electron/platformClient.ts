@@ -1,9 +1,17 @@
 import type { HeadersInit } from 'undici-types'
 import { z } from 'zod'
+import { Delegation, DelegationConfirmation } from '../shared/platform/delegation'
 import { DirectoryView } from '../shared/platform/directory'
 import { PlatformEvent } from '../shared/platform/events'
-import { CardInput } from '../shared/platform/requests'
+import {
+  CardInput,
+  DelegationConfirmationInput,
+  DelegationInput,
+  DelegationResultInput,
+  DelegationStatusInput,
+} from '../shared/platform/requests'
 import { MeView } from '../shared/platform/org'
+import { BoardViewSchema, type BoardView } from '../shared/platform/view'
 import { strings } from '../shared/strings'
 import { newId } from '../shared/newId'
 import type { PlatformSaved } from './platformStore'
@@ -175,6 +183,66 @@ export function createClient(options: ClientOptions) {
       ),
     deleteCard: async (localBotId: string) =>
       MeView.parse(await request(`/v1/bots/${encodeURIComponent(localBotId)}/card`, { method: 'DELETE' })),
+    board: async (): Promise<BoardView> => BoardViewSchema.parse(await request('/v1/delegations')),
+    // 响应一律先 await 再 parse：zod 4 的 parseAsync 不会等 Promise，会把 Promise 对象本身当输入去校验
+    // （conventions.test.ts 会拦 parseAsync(调用()) 这种写法）
+    sendDelegation: async (input: z.infer<typeof DelegationInput>) =>
+      Delegation.parse(await request('/v1/delegations', { method: 'POST', body: JSON.stringify(input) })),
+    status: (delegationId: string, input: z.infer<typeof DelegationStatusInput>) =>
+      request(`/v1/delegations/${encodeURIComponent(delegationId)}/status`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    result: (delegationId: string, input: z.infer<typeof DelegationResultInput>) =>
+      request(`/v1/delegations/${encodeURIComponent(delegationId)}/result`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    cancel: async (delegationId: string) =>
+      Delegation.parse(
+        await request(`/v1/delegations/${encodeURIComponent(delegationId)}/cancel`, { method: 'POST', body: '{}' }),
+      ),
+    approve: async (delegationId: string) =>
+      Delegation.parse(
+        await request(`/v1/delegations/${encodeURIComponent(delegationId)}/approve`, { method: 'POST', body: '{}' }),
+      ),
+    rework: async (delegationId: string, note: string) =>
+      Delegation.parse(
+        await request(`/v1/delegations/${encodeURIComponent(delegationId)}/rework`, {
+          method: 'POST',
+          body: JSON.stringify({ note }),
+        }),
+      ),
+    close: async (delegationId: string) =>
+      Delegation.parse(
+        await request(`/v1/delegations/${encodeURIComponent(delegationId)}/close`, { method: 'POST', body: '{}' }),
+      ),
+    relay: async (delegationId: string, toUserId: string, toBotId: string | null) =>
+      Delegation.parse(
+        await request(`/v1/delegations/${encodeURIComponent(delegationId)}/relay`, {
+          method: 'POST',
+          body: JSON.stringify({ toUserId, ...(toBotId ? { toBotId } : {}) }),
+        }),
+      ),
+    askConfirmation: async (delegationId: string, input: z.infer<typeof DelegationConfirmationInput>) =>
+      DelegationConfirmation.parse(
+        await request(`/v1/delegations/${encodeURIComponent(delegationId)}/confirmations`, {
+          method: 'POST',
+          body: JSON.stringify(input),
+        }),
+      ),
+    answerConfirmation: async (delegationId: string, confirmationId: string, answer: string) =>
+      DelegationConfirmation.parse(
+        await request(
+          `/v1/delegations/${encodeURIComponent(delegationId)}/confirmations/${encodeURIComponent(confirmationId)}/answer`,
+          { method: 'POST', body: JSON.stringify({ answer }) },
+        ),
+      ),
+    remind: (delegationId: string) =>
+      request(`/v1/delegations/${encodeURIComponent(delegationId)}/remind`, { method: 'POST', body: '{}' }),
+    adminGet: (path: string) => request(path),
+    adminPost: (path: string, body: Record<string, unknown>) =>
+      request(path, { method: 'POST', body: JSON.stringify(body) }),
   }
 }
 

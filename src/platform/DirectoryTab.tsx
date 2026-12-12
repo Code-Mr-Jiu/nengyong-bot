@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react'
 import { useState } from 'react'
 import type { BotCard } from '../../shared/platform/botCard'
 import type { DirectoryUser } from '../../shared/platform/directory'
@@ -5,15 +6,17 @@ import { strings } from '../../shared/strings'
 import { BotAvatar } from '../bot/BotAvatar'
 import { Icon } from '../ui/Icon'
 import { Pill } from '../ui/Pill'
+import { ComposeDialog } from './ComposeDialog'
 import { PaneHead } from './PaneHead'
 import { UserAvatar } from './UserAvatar'
 import type { PlatformHandle } from './usePlatform'
 
-/** 名录页：成员卡片两列网格，一张卡一个人、列出它暴露的 Bot（委派随任务板一起进来）。 */
+/** 名录页：成员卡片两列网格，一张卡一个人、列出它暴露的 Bot；点「委派」发一单。 */
 export function DirectoryTab({ platform }: { platform: PlatformHandle }) {
   const words = strings().platform.directory
   const view = platform.state.view
   const [needle, setNeedle] = useState('')
+  const [delegating, setDelegating] = useState<{ userId: string; userName: string; botId: string | null } | null>(null)
   const me = view?.me?.userId
   const users = platform.state.directory?.users.filter((user) => user.userId !== me) ?? []
   const low = needle.trim().toLowerCase()
@@ -41,14 +44,30 @@ export function DirectoryTab({ platform }: { platform: PlatformHandle }) {
       <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-3 overflow-y-auto px-5 pb-5">
         {matches.length === 0 && <p className="col-span-2 py-12 text-center text-sm text-muted">{words.empty}</p>}
         {matches.map((user) => (
-          <MemberCard key={user.userId} user={user} />
+          <MemberCard key={user.userId} user={user} onDelegate={setDelegating} />
         ))}
       </div>
+      {delegating && (
+        <AnimatePresence>
+          <ComposeDialog
+            platform={platform}
+            bots={users.find((user) => user.userId === delegating.userId)?.cards ?? []}
+            target={{ userId: delegating.userId, userName: delegating.userName, botId: delegating.botId }}
+            onClose={() => setDelegating(null)}
+          />
+        </AnimatePresence>
+      )}
     </div>
   )
 }
 
-function MemberCard({ user }: { user: DirectoryUser }) {
+function MemberCard({
+  user,
+  onDelegate,
+}: {
+  user: DirectoryUser
+  onDelegate: (target: { userId: string; userName: string; botId: string | null }) => void
+}) {
   const words = strings().platform.directory
   const receivingWords = strings().platform.exposure
   return (
@@ -80,6 +99,12 @@ function MemberCard({ user }: { user: DirectoryUser }) {
               <p className="truncate text-xs text-soft">{card.bio}</p>
               <CapabilityLine card={card} />
             </div>
+            <button
+              onClick={() => onDelegate({ userId: user.userId, userName: user.name, botId: card.platformBotId })}
+              className="rounded-full bg-surface px-2.5 py-1 text-xs shadow-ring"
+            >
+              {words.delegate}
+            </button>
           </div>
         ))
       )}

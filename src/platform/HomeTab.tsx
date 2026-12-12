@@ -1,19 +1,26 @@
 import type { Bot } from '../../shared/bot'
+import { isDelegationOpen } from '../../shared/platform/delegation'
 import { strings } from '../../shared/strings'
 import { Icon } from '../ui/Icon'
 import { Pill } from '../ui/Pill'
 import { useFlash } from '../ui/useFlash'
 import { BotAvatar } from '../bot/BotAvatar'
 import { PaneHead } from './PaneHead'
+import { StatusDot, statusLabel } from './delegationStatus'
 import type { PlatformHandle } from './usePlatform'
 import type { PlatformDialogProps } from './platformTabs'
 
-/** 首页：连接卡（身份、清单、组织）、偏好，和一条「数据仍在本机」的提醒（今天的委派随任务板进来）。 */
+/** 首页：连接卡（身份、清单、组织）、偏好、今天的委派，和一条「数据仍在本机」的提醒。 */
 export function HomeTab({ platform, bots, go, onOpenBot }: PlatformDialogProps & { platform: PlatformHandle }) {
   const words = strings().platform.home
   const view = platform.state.view
   const [flash, say] = useFlash<string>()
   if (!view) return null
+  const todayStart = new Date()
+  todayStart.setHours(0, 0, 0, 0)
+  const todays = [...(platform.state.board?.sent ?? []), ...(platform.state.board?.received ?? [])]
+    .filter((delegation) => Date.parse(delegation.createdAt) >= todayStart.getTime())
+    .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
   const receivingName =
     (view.receivingBotId ? bots.find((bot) => bot.id === view.receivingBotId)?.name : undefined) ?? '—'
   const org = [
@@ -66,12 +73,50 @@ export function HomeTab({ platform, bots, go, onOpenBot }: PlatformDialogProps &
         </section>
         <PrefsCard platform={platform} bots={bots} onOpenBot={onOpenBot} />
       </div>
+      <section className="mx-5 mt-3 rounded-lg bg-surface shadow-card">
+        <p className="px-3.5 pt-3 text-sm font-semibold">{words.today}</p>
+        {todays.length === 0 ? (
+          <p className="px-3.5 py-4 pb-3.5 text-sm text-muted">{words.noToday}</p>
+        ) : (
+          todays.map((delegation) => (
+            <button
+              key={delegation.id}
+              onClick={() => go('board')}
+              className="flex w-full items-center gap-2.5 border-t border-line px-3.5 py-2.5 text-left first-of-type:border-t-0 active:scale-none"
+            >
+              <StatusDot status={delegation.status} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-md font-medium">{delegation.title}</span>
+                <span className="mt-0.5 block truncate text-xs text-soft">
+                  {runLineOf(platform, delegation, bots)} · {statusLabel(delegation.status)}
+                </span>
+              </span>
+              {isDelegationOpen(delegation.status) && <Pill tone="warn">{statusLabel(delegation.status)}</Pill>}
+            </button>
+          ))
+        )}
+      </section>
       <p className="mx-6 mt-3 flex items-center gap-1.5 text-xs text-soft">
         <Icon name="shield" size={14} />
         {strings().platform.settings.exportNote}
       </p>
     </div>
   )
+}
+
+const runLineOf = (
+  platform: PlatformHandle,
+  delegation: import('../../shared/platform/delegation').Delegation,
+  bots: Bot[],
+) => {
+  const words = strings().platform.home
+  const mine = platform.state.view?.me?.userId
+  const botName = (botId: string | undefined) =>
+    bots.find((bot) => botId?.endsWith(`:${bot.id}`))?.name ?? delegation.executorBotName ?? '—'
+  const receiving = delegation.executorBotName ?? delegation.toBotId?.split(':').at(-1) ?? '—'
+  return delegation.fromUserId === mine
+    ? words.runLine(words.you, receiving)
+    : words.runLine(delegation.fromUserName, botName(delegation.executorBotId))
 }
 
 /** 偏好卡：管理 Bot 只在管理员许可选；管家一行点开它的聊天（用量上报的开关随用量上报进来）。 */

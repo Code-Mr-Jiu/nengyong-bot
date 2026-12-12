@@ -5,7 +5,7 @@ import { type AttachmentFile, imageType, safeName } from '../shared/attachment'
 import { newId } from '../shared/newId'
 import type { Workspace } from './workspace'
 
-const UPLOADS_DIR = 'uploads'
+export const UPLOADS_DIR = 'uploads'
 
 /** Saves what the user attached into the library, each in a folder of its own so names never clash, and returns their library paths. */
 export function saveAttachments(workspace: Workspace, files: AttachmentFile[]): string[] {

@@ -409,6 +409,15 @@ describe('App on a scripted bridge', () => {
     expect([saved?.sections.at(-1)?.name, saved?.placement.secretary]).toEqual(['运营团队', 'sOps'])
   })
 
+  it('drops every trace of a bot the harness deleted, and saves the sidebar without it', async () => {
+    renderApp()
+    await emit({ kind: 'bot-deleted', botId: 'secretary' })
+    expect(screen.queryByRole('button', { name: /秘书Bot/ })).not.toBeInTheDocument()
+    const saved = vi.mocked(bridge.saveSidebar).mock.calls.at(-1)?.[0]
+    expect(saved?.bots.some((bot) => bot.id === 'secretary')).toBe(false)
+    expect(saved?.pinned).not.toContain('secretary')
+  })
+
   it('does not flag a task that failed while its chat was open once the user moves on', async () => {
     const user = userEvent.setup()
     renderApp()

@@ -1,7 +1,9 @@
 import { AnimatePresence } from 'motion/react'
 import { useState } from 'react'
 import type { Bot } from '../../shared/bot'
+import type { AppBridge } from '../../shared/bridge'
 import { strings } from '../../shared/strings'
+import type { Thread } from '../harnessState'
 import { Dialog } from '../ui/Dialog'
 import { Icon, type IconName } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
@@ -9,6 +11,7 @@ import { useFlash } from '../ui/useFlash'
 import { BotAvatar } from '../bot/BotAvatar'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { AdmissionWizard } from './AdmissionWizard'
+import { BoardTab } from './BoardTab'
 import { DirectoryTab } from './DirectoryTab'
 import { ExposureTab } from './ExposureTab'
 import { HomeTab } from './HomeTab'
@@ -16,24 +19,26 @@ import { UserAvatar } from './UserAvatar'
 import type { PlatformHandle } from './usePlatform'
 
 interface Props {
+  bridge: AppBridge
   platform: PlatformHandle
   bots: Bot[]
-  bioOf: (botId: string) => string
+  threadOf: (botId: string) => Thread
   hasModel: boolean
   onOpenBot: (botId: string) => void
   onClose: () => void
 }
 
-type Tab = 'home' | 'directory' | 'exposure'
+type Tab = 'home' | 'directory' | 'board' | 'exposure'
 
 const TABS: { id: Tab; icon: IconName }[] = [
   { id: 'home', icon: 'home' },
   { id: 'directory', icon: 'users' },
+  { id: 'board', icon: 'send' },
   { id: 'exposure', icon: 'tag' },
 ]
 
-/** 平台对话框：左侧窄轨导航 + 右侧页；装插件的入口、准入向导、名录、清单（任务板与流程库随各自的功能进来）。 */
-export function PlatformDialog({ platform, bots, bioOf, hasModel, onOpenBot, onClose }: Props) {
+/** 平台对话框：左侧窄轨导航 + 右侧页；装插件的入口、准入向导、名录、任务板、流程库、清单（平台域全部界面都在这里）。 */
+export function PlatformDialog({ bridge, platform, bots, threadOf, hasModel, onOpenBot, onClose }: Props) {
   const words = strings().platform
   const view = platform.state.view
   const [tab, setTab] = useState<Tab>('home')
@@ -42,6 +47,9 @@ export function PlatformDialog({ platform, bots, bioOf, hasModel, onOpenBot, onC
 
   const title = (id: Tab) => (id === 'home' ? words.settings.title : words[id].title)
   const butlerId = view?.butlerBotId
+  const boardBadge = (platform.state.board?.received ?? []).filter(
+    (delegation) => delegation.status === 'pending' || delegation.status === 'accepted',
+  ).length
 
   return (
     <Dialog
@@ -60,7 +68,7 @@ export function PlatformDialog({ platform, bots, bioOf, hasModel, onOpenBot, onC
           key={JSON.stringify([view.exposure, view.receivingBotId])}
           platform={platform}
           bots={bots}
-          bioOf={bioOf}
+          bioOf={(botId) => threadOf(botId).panel.duty.purpose}
           hasModel={hasModel}
           onClose={onClose}
         />
@@ -87,6 +95,11 @@ export function PlatformDialog({ platform, bots, bioOf, hasModel, onOpenBot, onC
               >
                 <Icon name={icon} size={16} />
                 {title(id)}
+                {id === 'board' && boardBadge > 0 && (
+                  <span className="ml-auto grid h-4.5 min-w-4.5 place-items-center rounded-full bg-accent px-1 text-xs font-semibold text-white tabular-nums">
+                    {boardBadge}
+                  </span>
+                )}
               </button>
             ))}
             <div className="mt-auto flex flex-col gap-1.5">
@@ -117,8 +130,16 @@ export function PlatformDialog({ platform, bots, bioOf, hasModel, onOpenBot, onC
           <main className="flex min-h-0 min-w-0 flex-col">
             {tab === 'home' && <HomeTab platform={platform} bots={bots} go={setTab} onOpenBot={onOpenBot} />}
             {tab === 'directory' && <DirectoryTab platform={platform} />}
+            {tab === 'board' && (
+              <BoardTab bridge={bridge} platform={platform} bots={bots} go={setTab} onOpenBot={onOpenBot} />
+            )}
             {tab === 'exposure' && (
-              <ExposureTab platform={platform} bots={bots} bioOf={bioOf} mainBotId={mainBotIdOf(bots)} />
+              <ExposureTab
+                platform={platform}
+                bots={bots}
+                bioOf={(botId) => threadOf(botId).panel.duty.purpose}
+                mainBotId={mainBotIdOf(bots)}
+              />
             )}
           </main>
         </div>

@@ -66,6 +66,7 @@ export type ThreadEvent =
           | 'platform'
           | 'platform-notice'
           | 'directory'
+          | 'board'
           | 'open-platform'
           | 'backup'
       }
