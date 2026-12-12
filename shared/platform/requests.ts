@@ -46,6 +46,12 @@ export type ApplyResponse =
   | { kind: 'pending'; applicationId: string }
   | { kind: 'rejected'; reason: string } // only from the poll, after an admin said no
 
+export const ApplyResponseSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('license'), license: z.string(), userId: z.string() }),
+  z.object({ kind: z.literal('pending'), applicationId: z.string() }),
+  z.object({ kind: z.literal('rejected'), reason: z.string() }),
+])
+
 export const ApplyPoll = z.object({
   status: z.enum(['pending', 'approved', 'rejected']),
   license: z.string().optional(),
