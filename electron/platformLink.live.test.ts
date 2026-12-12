@@ -39,11 +39,11 @@ describe('platformLink install', () => {
     const link3 = createPlatformLink({
       store: createPlatformStore(home3),
       workspace,
-      usageRows: () => [],
       clientVersion: '1.0.0-test',
       emit: (event) => events.push(event),
       delegate: () => null,
       cardInputOf: () => null,
+      usageRows: () => [],
       onDelegationResult: () => undefined,
     })
     const view = link3.install('platform-butler')
@@ -86,11 +86,11 @@ describe.skipIf(!reachable)('platformLink without a license', () => {
     const link2 = createPlatformLink({
       store: store2,
       workspace,
-      usageRows: () => [],
       clientVersion: '1.0.0-test',
       emit: () => undefined,
       delegate: () => null,
       cardInputOf: () => null,
+      usageRows: () => [],
       onDelegationResult: () => undefined,
     })
     await link2.connect()
@@ -139,11 +139,11 @@ describe.skipIf(!licensed)('platformLink against a live platform', () => {
     link = createPlatformLink({
       store,
       workspace,
-      usageRows: () => [],
       clientVersion: '1.0.0-test',
       emit: () => undefined,
       delegate: () => delegate,
       cardInputOf: () => null,
+      usageRows: () => [],
       onDelegationResult: () => undefined,
     })
   })

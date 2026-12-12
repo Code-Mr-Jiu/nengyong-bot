@@ -7,8 +7,6 @@ export const BIO_MAX = 80
 
 /** 委派到达后怎么接待：butler = 接收方的平台管家接待，由它定执行者（默认）；direct = 直达接收 bot。
  * 早期的安装存的是 main（那时由主 Bot 接待）：platformStore 读进来时换成 butler。 */
-/** 委派到达后怎么接待：butler = 接收方的平台管家接待，由它定执行者（默认）；direct = 直达接收 bot。
- * 早期的安装存的是 main（那时由主 Bot 接待）：platformStore 读进来时换成 butler。 */
 export const RoutingMode = z.enum(['butler', 'direct'])
 export type RoutingMode = z.infer<typeof RoutingMode>
 
