@@ -15,6 +15,7 @@ import type { MiniApp } from './miniApp'
 import type { AccountInput, AccountUse, ModelChoice, ModelServicesView } from './modelServices'
 import type { BoardView, PlatformNotice, PlatformView } from './platform/view'
 import type { DirectoryView } from './platform/directory'
+import type { SharedFlow, SharedFlowDetail } from './platform/sharedFlow'
 import type { SidebarState } from './sidebar'
 import type { SkillFileView, SkillOffer, SkillRef, SkillUploadKind, SkillView } from './skill'
 import type { TaskAgent, TaskProcess } from './taskProcess'
@@ -155,6 +156,12 @@ export interface AppBridge {
   rejectDelegation: (id: string, reason: string) => Promise<Delegation> // the receiver, before the task starts
   stopDelegation: (id: string) => Promise<Delegation> // the receiver aborts: local stop + platform failed
   assignDelegation: (id: string, botId: string) => Promise<void> // the receiver starts the work by hand: a localBotId from the routing card
+  getSharedFlows: (query: string) => Promise<SharedFlow[]>
+  getSharedFlow: (id: string) => Promise<SharedFlowDetail>
+  publishSharedFlow: (botId: string, localFlowId: string, dependencyNote: string) => Promise<SharedFlowDetail>
+  publishFlowVersion: (flowId: string, botId: string, localFlowId: string) => Promise<SharedFlowDetail> // the author sends a local flow as the next version
+  installSharedFlow: (flowId: string, version: number, botId: string) => Promise<SharedFlowDetail> // a bot that already has this flow gets its copy replaced: that is how an update is applied
+  uninstallSharedFlow: (flowId: string, botId: string) => Promise<SharedFlowDetail> // the local copy stays
   onEvent: (cb: (e: HarnessEvent) => void) => () => void
 }
 
@@ -321,6 +328,7 @@ export type HarnessEvent =
   | { kind: 'platform-notice'; notice: PlatformNotice }
   | { kind: 'directory'; directory: DirectoryView }
   | { kind: 'board'; board: BoardView }
+  | { kind: 'shared-flows'; flows: SharedFlow[] }
   | { kind: 'open-platform' } // a system notification about the platform was clicked
 
 /** What GitHub Releases has: its newest version, and whether that is newer than the one running. */

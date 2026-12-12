@@ -145,6 +145,10 @@ export function useHarness(bridge: AppBridge, options: Options) {
             (board) => dispatchPlatform({ kind: 'board', board }),
             () => undefined,
           )
+          bridge.getSharedFlows('').then(
+            (flows) => dispatchPlatform({ kind: 'shared-flows', flows }),
+            () => undefined,
+          )
         }
         if (event.view.connection.kind !== 'online') loadedConnection.current = false
         return
@@ -153,6 +157,7 @@ export function useHarness(bridge: AppBridge, options: Options) {
         return dispatchPlatform(event)
       case 'directory':
       case 'board':
+      case 'shared-flows':
         return dispatchPlatform(event)
       case 'open-platform':
         return options.onOpenPlatform?.()

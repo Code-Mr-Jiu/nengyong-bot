@@ -119,6 +119,15 @@ const bridge: AppBridge = {
   rejectDelegation: (id, reason) => ipcRenderer.invoke('app:rejectDelegation', id, reason),
   stopDelegation: (id) => ipcRenderer.invoke('app:stopDelegation', id),
   assignDelegation: (id, botId) => ipcRenderer.invoke('app:assignDelegation', id, botId),
+  getSharedFlows: (query) => ipcRenderer.invoke('app:getSharedFlows', query),
+  getSharedFlow: (id) => ipcRenderer.invoke('app:getSharedFlow', id),
+  publishSharedFlow: (botId, localFlowId, dependencyNote) =>
+    ipcRenderer.invoke('app:publishSharedFlow', botId, localFlowId, dependencyNote),
+  publishFlowVersion: (flowId, botId, localFlowId) =>
+    ipcRenderer.invoke('app:publishFlowVersion', flowId, botId, localFlowId),
+  installSharedFlow: (flowId, version, botId) =>
+    ipcRenderer.invoke('app:installSharedFlow', flowId, version, botId),
+  uninstallSharedFlow: (flowId, botId) => ipcRenderer.invoke('app:uninstallSharedFlow', flowId, botId),
   onEvent: (cb) => {
     const listener = (_e: IpcRendererEvent, event: HarnessEvent) => cb(event)
     ipcRenderer.on('app:event', listener)

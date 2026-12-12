@@ -3,14 +3,18 @@ import { z } from 'zod'
 import { Delegation, DelegationConfirmation } from '../shared/platform/delegation'
 import { DirectoryView } from '../shared/platform/directory'
 import { PlatformEvent } from '../shared/platform/events'
+import { MeView } from '../shared/platform/org'
 import {
   CardInput,
   DelegationConfirmationInput,
   DelegationInput,
   DelegationResultInput,
   DelegationStatusInput,
+  FlowInstallInput,
+  FlowVersionInput,
+  SharedFlowInput,
 } from '../shared/platform/requests'
-import { MeView } from '../shared/platform/org'
+import { SharedFlow, SharedFlowDetail } from '../shared/platform/sharedFlow'
 import { BoardViewSchema, type BoardView } from '../shared/platform/view'
 import { strings } from '../shared/strings'
 import { newId } from '../shared/newId'
@@ -174,16 +178,8 @@ export function createClient(options: ClientOptions) {
       }),
     me: async () => MeView.parse(await request('/v1/me')),
     directory: async (query = '') => DirectoryView.parse(await request(`/v1/directory${query}`)),
-    putCard: async (localBotId: string, input: z.infer<typeof CardInput>) =>
-      MeView.parse(
-        await request(`/v1/bots/${encodeURIComponent(localBotId)}/card`, {
-          method: 'PUT',
-          body: JSON.stringify(input),
-        }),
-      ),
-    deleteCard: async (localBotId: string) =>
-      MeView.parse(await request(`/v1/bots/${encodeURIComponent(localBotId)}/card`, { method: 'DELETE' })),
     board: async (): Promise<BoardView> => BoardViewSchema.parse(await request('/v1/delegations')),
+
     // 响应一律先 await 再 parse：zod 4 的 parseAsync 不会等 Promise，会把 Promise 对象本身当输入去校验
     // （conventions.test.ts 会拦 parseAsync(调用()) 这种写法）
     sendDelegation: async (input: z.infer<typeof DelegationInput>) =>
@@ -240,6 +236,40 @@ export function createClient(options: ClientOptions) {
       ),
     remind: (delegationId: string) =>
       request(`/v1/delegations/${encodeURIComponent(delegationId)}/remind`, { method: 'POST', body: '{}' }),
+    putCard: async (localBotId: string, input: z.infer<typeof CardInput>) =>
+      MeView.parse(
+        await request(`/v1/bots/${encodeURIComponent(localBotId)}/card`, {
+          method: 'PUT',
+          body: JSON.stringify(input),
+        }),
+      ),
+    deleteCard: async (localBotId: string) =>
+      MeView.parse(await request(`/v1/bots/${encodeURIComponent(localBotId)}/card`, { method: 'DELETE' })),
+    flows: async (query: string) => z.object({ flows: z.array(SharedFlow) }).parse(await request(`/v1/flows${query}`)),
+    flowDetail: async (id: string) => SharedFlowDetail.parse(await request(`/v1/flows/${encodeURIComponent(id)}`)),
+    publishFlow: async (input: z.infer<typeof SharedFlowInput>) =>
+      SharedFlowDetail.parse(await request('/v1/flows', { method: 'POST', body: JSON.stringify(input) })),
+    flowVersion: async (id: string, input: z.infer<typeof FlowVersionInput>) =>
+      SharedFlowDetail.parse(
+        await request(`/v1/flows/${encodeURIComponent(id)}/versions`, { method: 'POST', body: JSON.stringify(input) }),
+      ),
+    installFlow: async (id: string, input: z.infer<typeof FlowInstallInput>) =>
+      SharedFlowDetail.parse(
+        await request(`/v1/flows/${encodeURIComponent(id)}/installations`, {
+          method: 'POST',
+          body: JSON.stringify(input),
+        }),
+      ),
+    uninstallFlow: async (id: string, localBotId: string) =>
+      SharedFlowDetail.parse(
+        await request(
+          `/v1/flows/${encodeURIComponent(id)}/installations?localBotId=${encodeURIComponent(localBotId)}`,
+          {
+            method: 'DELETE',
+          },
+        ),
+      ),
+    usage: (rows: unknown) => request('/v1/usage', { method: 'POST', body: JSON.stringify({ rows }) }),
     adminGet: (path: string) => request(path),
     adminPost: (path: string, body: Record<string, unknown>) =>
       request(path, { method: 'POST', body: JSON.stringify(body) }),

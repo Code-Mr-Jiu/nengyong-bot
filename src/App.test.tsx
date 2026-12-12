@@ -1947,11 +1947,13 @@ const platformStubs = () => ({
   publishSharedFlow: vi.fn(async () => {
     throw new Error('demo')
   }),
+  publishFlowVersion: vi.fn(async () => {
+    throw new Error('demo')
+  }),
   installSharedFlow: vi.fn(async () => {
     throw new Error('demo')
   }),
   uninstallSharedFlow: vi.fn(async () => {
     throw new Error('demo')
   }),
-  updateSharedFlow: vi.fn(async () => undefined),
 })

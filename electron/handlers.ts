@@ -171,6 +171,7 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
   platformDelegate = harness.platform
   const platform = createPlatformHandlers({
     store,
+    emit,
     limits: () => limits.get(),
     mcpConfigured: () => mcp.configured(),
     searchKey: () => modelServices.searchKey(),

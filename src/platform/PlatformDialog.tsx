@@ -14,6 +14,7 @@ import { AdmissionWizard } from './AdmissionWizard'
 import { BoardTab } from './BoardTab'
 import { DirectoryTab } from './DirectoryTab'
 import { ExposureTab } from './ExposureTab'
+import { FlowsTab } from './FlowsTab'
 import { HomeTab } from './HomeTab'
 import { UserAvatar } from './UserAvatar'
 import type { PlatformHandle } from './usePlatform'
@@ -28,12 +29,13 @@ interface Props {
   onClose: () => void
 }
 
-type Tab = 'home' | 'directory' | 'board' | 'exposure'
+type Tab = 'home' | 'directory' | 'board' | 'flows' | 'exposure'
 
 const TABS: { id: Tab; icon: IconName }[] = [
   { id: 'home', icon: 'home' },
   { id: 'directory', icon: 'users' },
   { id: 'board', icon: 'send' },
+  { id: 'flows', icon: 'flow' },
   { id: 'exposure', icon: 'tag' },
 ]
 
@@ -100,6 +102,11 @@ export function PlatformDialog({ bridge, platform, bots, threadOf, hasModel, onO
                     {boardBadge}
                   </span>
                 )}
+                {id === 'flows' && platform.state.flows.length > 0 && (
+                  <span className="ml-auto grid h-4.5 min-w-4.5 place-items-center rounded-full bg-bubble px-1 text-xs font-semibold text-soft tabular-nums">
+                    {platform.state.flows.length}
+                  </span>
+                )}
               </button>
             ))}
             <div className="mt-auto flex flex-col gap-1.5">
@@ -132,6 +139,14 @@ export function PlatformDialog({ bridge, platform, bots, threadOf, hasModel, onO
             {tab === 'directory' && <DirectoryTab platform={platform} />}
             {tab === 'board' && (
               <BoardTab bridge={bridge} platform={platform} bots={bots} go={setTab} onOpenBot={onOpenBot} />
+            )}
+            {tab === 'flows' && (
+              <FlowsTab
+                bridge={bridge}
+                platform={platform}
+                bots={bots}
+                flowsOf={(botId) => threadOf(botId).panel.flows}
+              />
             )}
             {tab === 'exposure' && (
               <ExposureTab

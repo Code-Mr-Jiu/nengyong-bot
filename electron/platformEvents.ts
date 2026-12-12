@@ -1,6 +1,7 @@
 import type { Delegation, DelegationConfirmation } from '../shared/platform/delegation'
 import type { DirectoryView } from '../shared/platform/directory'
 import type { PlatformEvent } from '../shared/platform/events'
+import type { SharedFlow } from '../shared/platform/sharedFlow'
 import type { BoardView, PlatformNotice } from '../shared/platform/view'
 
 /** 委派落地（harness/delegations）在 electron 侧的挂钩。 */
@@ -28,6 +29,8 @@ interface EventsContext {
   patchBoard: (box: 'sent' | 'received', delegation: Delegation) => void
   onBoard: (board: BoardView) => void
   onDirectory: (view: DirectoryView) => void
+  onFlows: (flows: SharedFlow[]) => void
+  flows: () => SharedFlow[]
   onDelegationResult: (delegation: Delegation) => void
   downloadResultFiles: (delegation: Delegation) => void
   /** questioned 要显示委派标题：从看板缓存里找（问的人是发起方，单子在自己发出的那一侧）。 */
@@ -98,8 +101,15 @@ export function dispatchEvent(context: EventsContext, event: PlatformEvent) {
       context.onNotice({ kind: 'reminded', id: event.id, fromUserName: event.fromUserName })
       return
     case 'flow.published':
-    case 'flow.updated':
-      return // 流程库随共享流程库进来
+    case 'flow.updated': {
+      context.onFlows([event.flow, ...context.flows().filter((flow) => flow.id !== event.flow.id)])
+      context.onNotice(
+        event.kind === 'flow.published'
+          ? { kind: 'flow-published', flow: event.flow }
+          : { kind: 'flow-updated', flow: event.flow, toVersion: event.toVersion },
+      )
+      return
+    }
     case 'presence.changed':
     case 'directory.changed':
       return // 名录与在线状态的缓存更新走 getDirectory/getBoard 的全量刷新与对账

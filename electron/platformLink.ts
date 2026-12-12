@@ -4,6 +4,7 @@ import type { ExposureItem, RoutingMode } from '../shared/platform/exposure'
 import type { PlatformEvent } from '../shared/platform/events'
 import { dispatchEvent, type PlatformDelegateHooks } from './platformEvents'
 import type { OrgSettings } from '../shared/platform/org'
+import type { SharedFlow } from '../shared/platform/sharedFlow'
 import type { BoardView, PlatformNotice, PlatformView } from '../shared/platform/view'
 import type { HarnessEvent } from '../shared/bridge'
 import { strings } from '../shared/strings'
@@ -47,6 +48,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
   let connection: { kind: PlatformView['connection']['kind']; message?: string; blocked?: string } = { kind: 'off' }
   let directory: DirectoryView = { users: [] }
   let board: BoardView = { sent: [], received: [] }
+  let flows: SharedFlow[] = []
   let role: 'admin' | 'user' = 'user'
   let meName = ''
   let orgName = ''
@@ -122,11 +124,13 @@ export function createPlatformLink(options: PlatformLinkOptions) {
     connection = { kind: 'off' }
     directory = { users: [] }
     board = { sent: [], received: [] }
+    flows = []
     meName = ''
     orgName = ''
     org = null
     emit({ kind: 'directory', directory })
     emit({ kind: 'board', board })
+    emit({ kind: 'shared-flows', flows: [] })
     emitView()
   }
 
@@ -178,6 +182,11 @@ export function createPlatformLink(options: PlatformLinkOptions) {
           directory = next
           emit({ kind: 'directory', directory })
         },
+        onFlows: (next) => {
+          flows = next
+          emit({ kind: 'shared-flows', flows })
+        },
+        flows: () => flows,
         onDelegationResult: options.onDelegationResult,
         downloadResultFiles: files.downloadResultFiles,
         titleOf: (delegationId) =>
@@ -343,6 +352,12 @@ export function createPlatformLink(options: PlatformLinkOptions) {
     emit({ kind: 'board', board })
     return board
   }
+  const getFlows = async (query: string) => {
+    flows = (await client.flows(query ? `?q=${encodeURIComponent(query)}` : '')).flows
+    emit({ kind: 'shared-flows', flows })
+    return flows
+  }
+
   /** 发起委派：附件先传；离线/失败时抛可读错误，界面原样显示。 */
   async function sendDelegation(input: {
     toUserId: string
@@ -398,6 +413,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
     emit({ kind: 'platform', view: view() })
     emit({ kind: 'directory', directory })
     emit({ kind: 'board', board })
+    emit({ kind: 'shared-flows', flows })
   }
 
   return {
@@ -414,6 +430,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
     refreshMe,
     getDirectory,
     getBoard,
+    getFlows,
     sendDelegation,
     facade: facadeOf,
     /** 任务板动作（渲染进程 → 桥 → 这里）。 */
@@ -432,6 +449,8 @@ export function createPlatformLink(options: PlatformLinkOptions) {
       await options.delegate()?.abortDelegation(delegationId)
       return (await getBoard()).received.find((each) => each.id === delegationId)
     },
+    /** 流程库的读写：桥方法从这里拿同一个 client。 */
+    flowsApi: () => client,
     /** 本地 bot 的增删改后跑一次：diff 出要补的名片变更（改名/改外形/删除）。 */
     syncCards: async () => {
       const state = saved()

@@ -207,6 +207,12 @@ export function createRemoteBridge(): { bridge: AppBridge; connection: Connectio
     rejectDelegation: desktopOnly,
     stopDelegation: desktopOnly,
     assignDelegation: desktopOnly,
+    getSharedFlows: desktopOnly,
+    getSharedFlow: desktopOnly,
+    publishSharedFlow: desktopOnly,
+    publishFlowVersion: desktopOnly,
+    installSharedFlow: desktopOnly,
+    uninstallSharedFlow: desktopOnly,
     installUpdate: desktopOnly,
     onEvent(listener) {
       listeners.add(listener)

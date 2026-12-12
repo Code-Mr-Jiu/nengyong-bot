@@ -15,6 +15,7 @@ export interface PlatformActions {
   refreshAll: () => Promise<void>
   loadDirectory: () => Promise<void>
   loadBoard: () => Promise<void>
+  loadFlows: (query: string) => Promise<void>
   install: () => Promise<void>
   uninstall: () => Promise<void>
   apply: (input: Parameters<AppBridge['applyPlatform']>[0]) => Promise<void>
@@ -54,14 +55,16 @@ export function platformActions(
       dispatch({ kind: 'platform', view })
     },
     loadDirectory: async () => dispatch({ kind: 'directory', directory: await bridge.getDirectory() }),
-    // 打开对话框时补一次新的：名录、任务板只在首次连上时拉过，错过事件后一直显示旧缓存
+    // 打开对话框时补一次新的：名录、任务板、流程库只在首次连上时拉过，错过事件后一直显示旧缓存
     refreshAll: async () => {
       await Promise.allSettled([
         bridge.getDirectory().then((directory) => dispatch({ kind: 'directory', directory })),
         bridge.getBoard().then((board) => dispatch({ kind: 'board', board })),
+        bridge.getSharedFlows('').then((flows) => dispatch({ kind: 'shared-flows', flows })),
       ])
     },
     loadBoard: async () => dispatch({ kind: 'board', board: await bridge.getBoard() }),
+    loadFlows: async (query: string) => dispatch({ kind: 'shared-flows', flows: await bridge.getSharedFlows(query) }),
     install: async () => dispatch({ kind: 'platform', view: await bridge.installPlatform() }),
     uninstall: () => bridge.uninstallPlatform(),
     apply: async (input) => dispatch({ kind: 'platform', view: await bridge.applyPlatform(input) }),
