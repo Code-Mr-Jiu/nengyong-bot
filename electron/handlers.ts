@@ -101,6 +101,7 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
     emit,
     delegate: () => platformDelegate,
     cardInputOf: (localBotId) => platformApi?.cardInputOf(localBotId) ?? null,
+    usageRows: () => platformApi?.usageRows() ?? [],
     onDelegationResult: (delegation) => platformApi?.deliverDelegationResult(delegation),
   })
   const limits = createLimits(home)

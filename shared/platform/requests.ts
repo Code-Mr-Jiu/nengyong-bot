@@ -144,6 +144,8 @@ export const FlowInstallInput = z.object({
 })
 export type FlowInstallInput = z.infer<typeof FlowInstallInput>
 
+export const USAGE_ROWS_MAX = 500 // one report's limit; a longer one goes out in several
+
 /** Usage as a member reports it, opt-in (off by default); call-level detail never leaves the computer. A row is a day's running total so far (day by the org's timezone), and reporting the same key again only raises it, so a report sent again counts nothing twice. */
 export const UsageInput = z.object({
   rows: z
@@ -158,7 +160,7 @@ export const UsageInput = z.object({
         runs: z.number().int().min(1),
       }),
     )
-    .max(500),
+    .max(USAGE_ROWS_MAX),
 })
 export type UsageInput = z.infer<typeof UsageInput>
 

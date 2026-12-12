@@ -15,6 +15,7 @@ import type { HarnessEvent } from '../shared/bridge'
 import type { Store } from '../harness/store'
 import type { PlatformLink } from './platformLink'
 import type { PlatformStore } from './platformStore'
+import { usageReportSince, usageRowsOf } from './platformUsage'
 
 /** 平台协作的桥方法与助手：名片组装、用量汇总、结论投递、流程库、删 bot 联动。 */
 
@@ -104,6 +105,13 @@ export function createPlatformHandlers(context: PlatformHandlersContext) {
       },
       clientVersion: app.getVersion(),
     }
+  }
+
+  /** The ledger rows a report sends (call-level detail stays on this computer): none while the switch is off. */
+  function usageRows() {
+    if (!platformStore.view()?.usageReport) return []
+    const now = Date.now()
+    return usageRowsOf(store.usageRuns(usageReportSince(now)), now)
   }
 
   /** 发起方收到的结论：一条 task-result 进发布 bot 的聊天（复用现有投递）。同一单同一状态只投一次。 */
@@ -339,6 +347,7 @@ export function createPlatformHandlers(context: PlatformHandlersContext) {
   return {
     /** platformLink 构造时还拿不到这些：handlers.ts 用可变引用懒接线。 */
     cardInputOf,
+    usageRows,
     deliverDelegationResult,
     /** saveSidebar / deleteBot 后的联动入口。 */
     afterSidebarChange: () => syncCardsSoon(),

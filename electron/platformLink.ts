@@ -17,6 +17,7 @@ import { createPlatformFiles } from './platformFiles'
 import { CardInput } from '../shared/platform/requests'
 import type { PlatformSaved, PlatformStore } from './platformStore'
 import { reconcileCards } from './platformSync'
+import { createUsageReporter, type UsageRow } from './platformUsage'
 
 /** 平台连接：准入申请与轮询、许可存取、出站 SSE、重连退避、cursor 续传、事件分发、清单对账（模式照 lanServer/lanAccess）。
  * 委派怎么执行在 harness/delegations，这里只送信。 */
@@ -33,6 +34,8 @@ interface PlatformLinkOptions {
   delegate: () => PlatformDelegateHooks | null
   /** 本地 bot 现状（handlers 组装：sidebar 的 look + brain 的能力）。null = 本地没有这个 bot。 */
   cardInputOf: (localBotId: string) => Record<string, unknown> | null
+  /** 自愿上报的汇总行（handlers 从 store.usageRuns 算）。 */
+  usageRows: () => UsageRow[]
   /** 发起方收到结论：一条 task-result 进发布 bot 的聊天（handlers 接 harness.deliverEntry）。 */
   onDelegationResult: (delegation: Delegation) => void
 }
@@ -59,6 +62,12 @@ export function createPlatformLink(options: PlatformLinkOptions) {
 
   const saved = () => store.view()
   cursor = saved()?.cursor ?? 0
+  const usage = createUsageReporter({
+    rows: options.usageRows,
+    send: async (rows) => {
+      await client.usage(rows)
+    },
+  })
   const emitView = () => emit({ kind: 'platform', view: view() })
   const notice = (value: PlatformNotice) => emit({ kind: 'platform-notice', notice: value })
 
@@ -158,6 +167,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
     stopPolling()
     stopSse?.()
     stopSse = null
+    usage.stop()
   }
 
   /** SSE 事件的分发（platformEvents.ts）；缓存合并与 cursor 推进留在这里。 */
@@ -316,6 +326,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
         const name = options.cardInputOf(receiving)?.name
         notice({ kind: 'butler-fallback', name: typeof name === 'string' ? name : receiving })
       }
+      if (state.usageReport) usage.start()
     } catch (error) {
       emitView()
       throw error
@@ -336,6 +347,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
     const state = saved()
     if (!state) throw new Error(strings().platform.errors.notInstalled)
     store.write({ ...state, ...prefs })
+    if (prefs.usageReport !== undefined) (prefs.usageReport ? usage.start : usage.stop)()
     emitView()
     return view()
   }
@@ -400,6 +412,7 @@ export function createPlatformLink(options: PlatformLinkOptions) {
   const start = () => {
     if (saved()?.license) {
       void connect()
+      if (saved()?.usageReport) usage.start()
       return
     }
     if (saved()?.admission.kind === 'pending') {

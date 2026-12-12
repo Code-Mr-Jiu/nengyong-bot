@@ -3,6 +3,7 @@ import { isDelegationOpen } from '../../shared/platform/delegation'
 import { strings } from '../../shared/strings'
 import { Icon } from '../ui/Icon'
 import { Pill } from '../ui/Pill'
+import { Switch } from '../ui/Switch'
 import { useFlash } from '../ui/useFlash'
 import { BotAvatar } from '../bot/BotAvatar'
 import { PaneHead } from './PaneHead'
@@ -119,7 +120,7 @@ const runLineOf = (
     : words.runLine(delegation.fromUserName, botName(delegation.executorBotId))
 }
 
-/** 偏好卡：管理 Bot 只在管理员许可选；管家一行点开它的聊天（用量上报的开关随用量上报进来）。 */
+/** 偏好卡：用量上报开关即改即存；管理 Bot 只在管理员许可选；管家一行点开它的聊天。 */
 function PrefsCard({
   platform,
   bots,
@@ -147,6 +148,17 @@ function PrefsCard({
     <section className="rounded-lg bg-surface shadow-card">
       <p className="px-3.5 pt-3 text-sm font-semibold">{words.home.prefs}</p>
       <p className="px-3.5 text-xs text-soft">{words.home.prefsNote}</p>
+      <div className="mt-2 flex items-center gap-2.5 border-t border-line px-3.5 py-3">
+        <span className="min-w-0 flex-1">
+          <span className="block text-md font-medium">{words.settings.usageReport}</span>
+          <span className="mt-0.5 block text-xs text-soft">{words.settings.usageReportHint}</span>
+        </span>
+        <Switch
+          label={words.settings.usageReport}
+          isOn={view.usageReport}
+          onChange={(isOn) => void save({ usageReport: isOn })}
+        />
+      </div>
       <div className="flex items-center gap-2.5 border-t border-line px-3.5 py-3">
         <span className="min-w-0 flex-1">
           <span className="block text-md font-medium">{words.settings.adminBot}</span>
