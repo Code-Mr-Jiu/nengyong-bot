@@ -36,7 +36,7 @@ const NewMiniApp = z.object({
     .string()
     .max(MINI_APP_DATA_MAX_CHARS)
     .optional()
-    .describe('页面用的数据，JSON 文本，页面里用 nengyongbot.data 读；不填就保留原来的数据'),
+    .describe('页面用的数据，JSON 文本，页面里用 newbot.data 读；不填就保留原来的数据'),
 })
 
 interface MiniAppContext {
@@ -151,7 +151,7 @@ export function deleteMiniApp(context: MiniAppContext, id: string) {
   fs.rmSync(context.workspace.resolve(miniAppFolder(id)), { recursive: true, force: true })
 }
 
-/** One version's page with its data and `window.nengyongbot` built in: what its window loads, or the user exports. */
+/** One version's page with its data and `window.newbot` built in: what its window loads, or the user exports. */
 export function miniAppHtml(store: Store, workspace: Workspace, botId: string, id: string, version: number): string {
   const app = miniAppOf(store, botId, id)
   return miniAppPage(readPage(workspace, app, version), readData(workspace, id))

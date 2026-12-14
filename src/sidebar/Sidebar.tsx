@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from 'react'
 import { type Bot, newBotId } from '../../shared/bot'
-import type { NengyongBotBridge } from '../../shared/bridge'
+import type { AppBridge } from '../../shared/bridge'
 import type { SidebarState } from '../../shared/sidebar'
 import { CreateBotDialog } from '../bot/CreateBotDialog'
 import type { Thread } from '../harnessState'
@@ -35,7 +35,7 @@ interface Props {
   onLayout: (next: SidebarLayout) => void
   onUsage: () => void
   onSettings: () => void
-  onSearchChats: NengyongBotBridge['searchChats']
+  onSearchChats: AppBridge['searchChats']
   mainBadge?: ReactNode
   newBotName?: string
 }

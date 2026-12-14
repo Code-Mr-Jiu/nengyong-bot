@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import type { Bot, SectionByName } from '../shared/bot'
 import type { Trace } from '../shared/debug'
-import type { Entry, HarnessEvent, NengyongBotBridge, TaskView } from '../shared/bridge'
+import type { Entry, HarnessEvent, AppBridge, TaskView } from '../shared/bridge'
 import { BYTES_PER_MB, DEFAULT_LIMITS, type Limits, MESSAGE_MAX_CHARS } from '../shared/limits'
 import type { SidebarState } from '../shared/sidebar'
 import { EMPTY_THREAD, harnessState } from './harnessState'
@@ -30,7 +30,7 @@ interface Options {
 }
 
 /** The bots behind the bridge, on the computer and on a device: per-bot threads kept up to date by its events, and saving the sidebar. */
-export function useHarness(bridge: NengyongBotBridge, options: Options) {
+export function useHarness(bridge: AppBridge, options: Options) {
   const [threads, dispatch] = useReducer(harnessState, {})
   const [limits, setLimits] = useState(DEFAULT_LIMITS)
   const [isOkrOn, setIsOkrOn] = useState(false)

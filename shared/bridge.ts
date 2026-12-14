@@ -18,8 +18,8 @@ import type { Price, UsageView } from './usage'
 
 /** The contract between the Electron main process (harness) and the renderer. */
 
-/** What preload exposes as window.nengyongbot; a paired device's browser gets the methods it may use over HTTP (src/remote). */
-export interface NengyongBotBridge {
+/** What preload exposes as window.appBridge; a paired device's browser gets the methods it may use over HTTP (src/remote). */
+export interface AppBridge {
   isMac: boolean // macOS draws its window buttons over the sidebar's top bar; other platforms keep that space free
   getLanguage: () => Promise<Language> // the app's, which the renderer sets before it shows anything
   setLanguage: (language: Language) => Promise<void> // from the next text made; the renderer reloads to show it
@@ -34,8 +34,8 @@ export interface NengyongBotBridge {
   ) => Promise<void>
   attachmentUrl: (path: string) => string // where an <img> loads an attachment from
   miniAppUrl: (botId: string, miniAppId: string, version: number, dataAt: number | null) => string // a sandboxed iframe's src
-  askFromMiniApp: (botId: string, miniAppId: string, text: string) => Promise<void> // nengyongbot.ask: sent to its bot as the user
-  saveMiniAppData: (botId: string, miniAppId: string, data: unknown) => Promise<void> // nengyongbot.save
+  askFromMiniApp: (botId: string, miniAppId: string, text: string) => Promise<void> // newbot.ask: sent to its bot as the user
+  saveMiniAppData: (botId: string, miniAppId: string, data: unknown) => Promise<void> // newbot.save
   restoreMiniApp: (botId: string, miniAppId: string, version: number) => Promise<void> // a new version with that one's page
   deleteMiniApp: (botId: string, miniAppId: string) => Promise<void> // its versions and data too
   miniAppHtml: (botId: string, miniAppId: string, version: number) => Promise<string> // one file that runs offline, to export
@@ -160,7 +160,7 @@ export const Entry = z.discriminatedUnion('kind', [
     text: z.string(),
     attachments: z.array(z.string()).optional(), // library paths
     quote: Quote.optional(),
-    // the mini app of this bot that was open when the user wrote it, or that sent it for them (nengyongbot.ask)
+    // the mini app of this bot that was open when the user wrote it, or that sent it for them (newbot.ask)
     miniApp: z.object({ id: z.string(), name: z.string(), version: z.number(), isSentByApp: z.boolean() }).optional(),
   }),
   // a message the user sees; suggestions: things to try, under the onboarding's greeting, each fills the message box;

@@ -4,7 +4,7 @@ import {
   type HarnessEvent,
   type PanelData,
   type Quote,
-  type NengyongBotBridge,
+  type AppBridge,
   type TaskView,
 } from '../../shared/bridge'
 import type { DevicesView } from '../../shared/devices'
@@ -76,7 +76,7 @@ const DEMO_DEVICES: DevicesView['devices'] = [
 ]
 
 /** The bridge behind `npm run dev` in a browser: canned conversations and one fixed reply, kept in memory only. */
-export function createDemoBridge(): NengyongBotBridge {
+export function createDemoBridge(): AppBridge {
   const listeners = new Set<(event: HarnessEvent) => void>()
   const transcripts = new Map(Object.entries(DEMO_TRANSCRIPTS))
   const panels = new Map(Object.entries(DEMO_PANELS))

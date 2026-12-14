@@ -2,7 +2,7 @@ import { AnimatePresence, MotionConfig } from 'motion/react'
 import { useReducer, useState } from 'react'
 import { z } from 'zod'
 import { BotId, MAIN_BOT_ID, secretary } from '../shared/bot'
-import { isUnfinished, type NengyongBotBridge } from '../shared/bridge'
+import { isUnfinished, type AppBridge } from '../shared/bridge'
 import { latestVersion, type MiniApp } from '../shared/miniApp'
 import type { SidebarState } from '../shared/sidebar'
 import { AbilityDialog, type OpenedAbility, openedSkill } from './bot/AbilityDialog'
@@ -70,7 +70,7 @@ const StoredBotId = BotId.catch(MAIN_BOT_ID)
 const Closed = z.boolean().catch(false)
 
 interface Props {
-  bridge: NengyongBotBridge
+  bridge: AppBridge
   initialSidebar?: SidebarState // the saved one, or the demo's pre-filled one
   needsOnboarding?: boolean // the onboarding has not run yet: it comes first
 }

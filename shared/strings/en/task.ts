@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../appIdentity'
 import { plural } from '../../language'
 import type { Strings } from '../../strings'
 
@@ -18,7 +19,7 @@ const VERBS: Record<string, string> = {
 }
 
 export const task: Strings['task'] = {
-  self: 'Nengyong Bot',
+  self: APP_NAME,
   back: 'Activity',
   others: 'Tasks this bot is running',
   open: (title) => `Open task ${title}`,

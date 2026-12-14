@@ -291,8 +291,8 @@ describe('sidebar width', () => {
     expect(screen.getByRole('button', { name: '展开侧边栏' })).toBeInTheDocument()
     drag(5, 0, 228, 300) // 228 expands; then follows the pointer
     expect(handle()).toHaveAttribute('aria-valuenow', '300')
-    expect(localStorage.getItem('nengyongbot:sidebarWidth')).toBe('300')
-    expect(localStorage.getItem('nengyongbot:sidebarCollapsed')).toBe('false')
+    expect(localStorage.getItem('app:sidebarWidth')).toBe('300')
+    expect(localStorage.getItem('app:sidebarCollapsed')).toBe('false')
   })
 
   it('drags the sidebar without updating the app until release', () => {
@@ -301,9 +301,9 @@ describe('sidebar width', () => {
     fireEvent.pointerDown(handle, { pointerId: 1, clientX: 288 })
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 330 })
     expect(handle).toHaveAttribute('aria-valuenow', '330')
-    expect(localStorage.getItem('nengyongbot:sidebarWidth')).toBe('288')
+    expect(localStorage.getItem('app:sidebarWidth')).toBe('288')
     fireEvent.pointerUp(handle, { pointerId: 1 })
-    expect(localStorage.getItem('nengyongbot:sidebarWidth')).toBe('330')
+    expect(localStorage.getItem('app:sidebarWidth')).toBe('330')
   })
 
   it('resizes with the keyboard: Home, End and arrows across the rail boundary', () => {

@@ -10,10 +10,14 @@ npm run app     # Electron 桌面应用（开发）
 npm run dev     # 只跑界面，在浏览器里看
 npm run check   # 格式与 lint + 类型检查 + 全部测试，交付前必须通过
 npm run format  # 按 Biome 的规则格式化并修掉能自动修的 lint
-NENGYONGBOT_HOME=/tmp/nengyongbot-dev npm run app  # 换一个应用目录，开发数据不和日常数据混在一起
+NEW_BOT_HOME=/tmp/new-bot-dev npm run app  # 换一个应用目录，开发数据不和日常数据混在一起
 ```
 
 一个应用目录同时只让一个实例打开。装好的应用和开发的应用各有各的 profile，Electron 的单实例锁看不见对方；再开一个会直接提示并退出（`electron/homeLock.ts`），否则后开的会把前一个正在跑的任务当成中断，结论也交不回来。
+
+从 Nengyong Bot 升级时，`electron/prepareHome.ts` 在打开数据库和启动例行任务前处理迁移。默认应用目录从 `~/.nengyongbot` 迁到 `~/.new-bot`，校验后原目录留在 `~/.new-bot.before-upgrade`。用户通过环境变量指定的应用目录和移到外部的数据目录在原位升级。新旧应用目录都有数据时由用户选择，不合并。
+
+迁移后 `~/.nengyongbot` 是一个标记文件，防止 beta.1–8 误建空库。只有 `electron/upgradeRecord.ts` 识别的内容才表示已迁移。macOS 手动安装时，`electron/previousInstallation.ts` 识别同一安装目录中的旧应用，用户明确同意后重新核对再移到废纸篓。Dock 由用户管理。
 
 ## 技术选型
 
@@ -100,6 +104,7 @@ src/        渲染进程（React）。只 import shared。
 
   | 词 | 只指 |
   | --- | --- |
+  | New Bot | 产品名，和项目名 `new-bot` 一起定义在 `shared/appIdentity.ts`。桌面界面通过 `window.appBridge` 调用 `AppBridge`（`shared/bridge.ts`） |
   | Bot | 侧边栏里的一个助手：`id`、`name`、`shape`、`color` |
   | Entry | 落盘的一条对话记录，只增不改。用户删掉的消息记进 `deleted` 表，所有读取（界面、模型、搜历史、等级）都跳过它，原记录不动 |
   | transcript | 一份 Entry 记录：一个 Bot 的聊天（id 是 Bot id）或一个 Task 的过程（id 是 Task id） |
@@ -109,7 +114,7 @@ src/        渲染进程（React）。只 import shared。
   | chat search | 侧边栏搜索（`⌘F` / `Ctrl+F`、`⌥F` / `Alt+F` 唤起，激活时搜索框亮起强调色描边并在下方弹出「最近在搜」浮层，记住最近 8 个打开过结果的搜索词）：按 Bot 名字和全部在职 Bot 的聊天记录（`user`、`bot`）搜索，结果按 Bot 分组，点开跳到对应消息并高亮；索引是 `chat_text` + `chat_text_fts`（FTS5 trigram，短词走 LIKE），由 SQL 触发器维护，`search_history` 工具共用同一个索引（搜全部五种文本消息） |
   | dismissed | 离职的 Bot：用户在侧边栏菜单「离职…」、或主 Bot 用 dismiss_bot（用户同意了才用）让它离职后，它离开侧边栏，外形和原来的分组记在 `SidebarState.dismissed`，留 `DISMISSED_KEEP_DAYS`（7）天。设置「Bot 回收站」页（`DismissedSettings`）列出它们，期间点「恢复」回到原来的分组（分组不在了就回「其他」）；点「彻底删除」（`deleteBot`）把它的记忆、聊天记录、任务、流程、技能和小程序一起删掉，资料库里它写的文件留下。过了 7 天下次启动时只从回收站去掉，数据仍留在数据库里，只是再也找不回。离职期间不在 roster 里，例行任务不跑 |
   | Task | Bot 在后台做的一件事：一次运行、独立上下文，过程记在以它的 id 命名的 transcript 里，做完把结论投回发起方的聊天。开它的那一轮聊天下面是它的卡片（`TaskRow`），面板「近况」列出进行中和最近的任务，点了都打开它的 task live view |
-  | task live view | 任务现场：面板里一个 Task 正在发生的样子（`src/task/TaskLive.tsx`）：谁在做（coding agent 或 Nengyong Bot 自己）、用什么模型、在哪个目录，状态、已运行多久、第几步，一步步做了什么（`TaskProcess`，`shared/taskProcess.ts`：主进程边做边记，约每秒存一次、推一次 `task-process` 事件）；交给 coding agent 的还能切到只读的终端。接着之前某个任务的 coding agent 会话做的（Task 的 `continues`，开始时由 harness 记下），步骤上方列出这个会话里之前的任务（点了打开它）和「几点接着做」，终端里之前任务的输出变淡、排在前面；做完或停下的、有会话的任务底部有「接着做」，点了把「接着任务「标题」做：」填进输入框，不替用户发。它的任何输出（模型的、coding agent 的，含思考中的 token 进度）都刷新 `heardAt`，2 分钟没有输出就说它可能卡住了，让用户再等 2 分钟或停下它。底部是最晚几点停下和「停下」（要确认），它启动的进程都退出了才显示已停下。island 上没有 decision 时，一个任务显示它的标题（排队、没动静时说一声）、做了多久，几个时显示几个在跑、排队、没动静；有 decision 时任务收成一个小标志（转动的环，加用时或个数） |
+  | task live view | 任务现场：面板里一个 Task 正在发生的样子（`src/task/TaskLive.tsx`）：谁在做（coding agent 或 New Bot 自己）、用什么模型、在哪个目录，状态、已运行多久、第几步，一步步做了什么（`TaskProcess`，`shared/taskProcess.ts`：主进程边做边记，约每秒存一次、推一次 `task-process` 事件）；交给 coding agent 的还能切到只读的终端。接着之前某个任务的 coding agent 会话做的（Task 的 `continues`，开始时由 harness 记下），步骤上方列出这个会话里之前的任务（点了打开它）和「几点接着做」，终端里之前任务的输出变淡、排在前面；做完或停下的、有会话的任务底部有「接着做」，点了把「接着任务「标题」做：」填进输入框，不替用户发。它的任何输出（模型的、coding agent 的，含思考中的 token 进度）都刷新 `heardAt`，2 分钟没有输出就说它可能卡住了，让用户再等 2 分钟或停下它。底部是最晚几点停下和「停下」（要确认），它启动的进程都退出了才显示已停下。island 上没有 decision 时，一个任务显示它的标题（排队、没动静时说一声）、做了多久，几个时显示几个在跑、排队、没动静；有 decision 时任务收成一个小标志（转动的环，加用时或个数） |
   | Routine | Bot 的例行任务：到点（cron + 时区）把一段指令作为这个 Bot 的一个 Task 在后台跑，结论投回它的聊天；显示在面板「近况」里 |
   | flow | 流程：Bot 存下来、以后照着做的一套做法（`shared/flow.ts` 的 `Flow`）：名字、什么时候用、步骤、注意事项。Bot 在聊天里用 save_flow 存和改（先用 ask_user 问，用户同意了才存），全部写进它的系统提示词；Task 和 Routine 可以按它的某个流程做（`flowId`），任务的系统提示词里带上那个流程。列在面板「Bot 核心 · 流程」里，回复里写成 `[名字](flow:id)`，渲染成可点的流程名。点面板里的、回复里的、任务和例行任务上「按 xx」的，都在应用中间的弹窗（`FlowDialog`，和技能的一样用 `ListDetailDialog`：左边是这个 Bot 的流程，右边是选中的）里打开：什么时候用、步骤、注意、最近用过，点一次运行关掉弹窗、在「近况」打开它的 task live view；「在聊天里改」「在聊天里用」关掉弹窗、填进输入框。手机上是从底部升起的一层 sheet，面板退到它后面，先显示这一个，返回才是列表，拖把手向下、点 × 或点外面关掉 |
   | skill | 技能：别人写好、装给某个 Bot 的做事方法包（`shared/skill.ts` 的 `Skill`）：一个含 SKILL.md 的文件夹，加上脚本和资料，格式和 Claude Code 的 Skills 一样。文件在数据目录的 `skills/<Bot id>/<名字>/`，装了哪些记在那个 Bot 的 `BotBrain.skills`。一张确认卡（`SkillOffer`）列出指向的地方找到的所有技能（技能合集也是一张卡），用户勾选后点「装上」才装；找法照 `npx skills`：技能文件夹里嵌套的 SKILL.md 算它的一部分，`metadata.internal` 的不列，同名的留第一个，装不了的连同原因列在卡上。每个 Bot 最多 150 个。两种装法：在聊天里，Bot 用 install_skill 读出技能，卡成为一件 decision、显示在 island 上，答复记成一条 `skill-answer` Entry；或在面板「Bot 核心 · 技能」里从电脑上传（`SkillUploader`）一个技能文件夹或 .zip、.skill 压缩包，卡出在面板里，不进聊天、不叫醒 Bot。从同一个 GitHub 仓库、或电脑上同一个文件夹或压缩包装来的技能是一个技能合集（`collectionOf`），面板里按合集分组列出；点一个，在和流程一样的弹窗（`SkillDialog`）里打开：左边按合集列出（主 Bot 的先按 Bot 分），右边「说明」是什么时候用、SKILL.md 全文、脚本、用过几次和「卸载」（要确认），「文件」是它的全部文件，手机上没有卸载。确认卡上还没装的技能，「看看文件」开的是只看文件的 `SkillFilesDialog`。卸载用 remove_skill（一次可以好几个）、技能弹窗里的「卸载」或面板里合集的「全部卸载」。use_skill、install_skill、remove_skill 只认自己的技能，主 Bot 的认所有 Bot 的；技能文件夹不另设保护，后台任务的文件工具和 run_command 照样读写得到，和资料库之外的文件一样。提示词里只列名字和描述，SKILL.md 写了 `disable-model-invocation: true` 的（`isUserInvoked`）只列名字，用户点名才用；后台任务用 use_skill 读全文再照着做，技能说明里的 Skill tool 就是 use_skill。显示在面板「Bot 核心 · 技能」里，回复里写成 `[名字](skill:名字)`，别的 Bot 的写成 `[名字](skill:Bot id/名字)` |
@@ -124,13 +129,13 @@ src/        渲染进程（React）。只 import shared。
   | decision | 等你决定：还在等用户的 ask，由聊天记录算出来（`pendingDecisions`）：卡片没答复、也没被同一个 Bot 的新卡替代（技能卡还没过 30 分钟），问题用户还没引用它回复、之后也没写过不引用别的消息的话；用户忽略了的（`ask-ignored` Entry）都不再等。一个聊天的这些状态在 `useDecisions`，显示在 island 上：平时头像后面那段字给它（`AgendaTail`：只有一件时是它本身，几件时是「N 件等你决定」），点了是一张黑卡（`AskCard`；agenda 不止一件时先展开成清单，从清单里点），一次一件，右上角翻页（也能按 ← →）；问题直接点回答，卡片点「看一看」在弹窗（`AskDialog`）里看全、在里面定；回答后面最末是灰色的「忽略」。点回答就是替用户发一条引用这个问题的消息，只收掉这一件，卡片换到下一件，全处理完岛上说一声；用户也可以不点、直接打字回，之前的问题就都不再等。忽略不叫醒 Bot，它下一轮读到；4 秒内能撤销，撤销把那条记录记进 `deleted` 表。Bot 新放了一件时 island 自己打开它 6 秒，伸手去点就留着；点外面或按 Esc 收起。手机没有 island，标题旁是一颗蓝色计数，点了在标题下放同一张卡。卡上的回答是岛上的按钮样式，Bot 建议的那个白色实心；弹窗里的回答和「定下来」用用户气泡的颜色。各 Bot 有几件由 harness 算（`decisionCounts`，之后靠 `decisions` 事件），侧边栏的 bot status 显示成「等你」 |
   | weekly review | 每周复盘：OKR 的开关，就是 Bot 名下一个每周一 9:00 的 Routine（`Duty.reviewRoutineId`），第一次打开时建，之后只暂停、恢复；在带 OKR 的职责卡和 OKR 概览里切换，OKR mode 关着时暂停。结论回到聊天，Bot 用 report_progress 更新进度，要改的出新的职责卡 |
   | ability | 能力：面板里职责、流程和技能合在一起的页签（`AbilitiesTab`，页签上写「Bot 核心」），里面用三颗胶囊切换，打开时是职责；工牌上的「能力」是它的流程数加它自己的技能数 |
-  | mini app | 小程序：Bot 写的一个手机竖屏大小的单文件 HTML 页面，加上它放进去的数据（`shared/miniApp.ts` 的 `MiniApp`）。后台任务用 save_app 新做或改页面，每改一次页面就是一个新版本，版本号只跟页面走；update_app_data 只换数据，不升版本。页面和数据存在资料库的 `apps/<id>/` 下。显示在面板「小程序」里，回复里写成 `[名字](app:id)`，渲染成聊天卡片；点开是浮在应用上的窗口（`MiniAppWindow`：沙箱 iframe，不能联网），右上角胶囊能收起到浮窗（`MiniAppDock`）或关闭。收起的 5 分钟内还收任务放进来的新数据，之后挂起；关掉的保留 30 分钟，之后销毁，再打开要重新启动（`miniAppRuns`）。页面通过 `window.nengyongbot` 读数据、存回数据、替用户给 Bot 发消息 |
+  | mini app | 小程序：Bot 写的一个手机竖屏大小的单文件 HTML 页面，加上它放进去的数据（`shared/miniApp.ts` 的 `MiniApp`）。后台任务用 save_app 新做或改页面，每改一次页面就是一个新版本，版本号只跟页面走；update_app_data 只换数据，不升版本。页面和数据存在资料库的 `apps/<id>/` 下。显示在面板「小程序」里，回复里写成 `[名字](app:id)`，渲染成聊天卡片；点开是浮在应用上的窗口（`MiniAppWindow`：沙箱 iframe，不能联网），右上角胶囊能收起到浮窗（`MiniAppDock`）或关闭。收起的 5 分钟内还收任务放进来的新数据，之后挂起；关掉的保留 30 分钟，之后销毁，再打开要重新启动（`miniAppRuns`）。页面通过 `window.newbot` 读数据、存回数据、替用户给 Bot 发消息。旧页面用的 `window.nengyongbot` 和 `window.superbot` 只在小程序沙箱里作为同一接口的别名 |
   | language | 应用的语言：简体中文或英文（`shared/language.ts` 的 `Language`）。设置「通用 · 地区」里选，存在 `home/language.json`，没选过就跟系统；设备跟着电脑，演示和没配对的页面跟着浏览器。换了窗口重新加载。界面上的字在 `shared/strings/`，见「语言」 |
   | timezone | 应用的时区：固定北京时间（`shared/timezone.ts` 的 `TIMEZONE`，即 `Asia/Shanghai`），不看本机时区。Bot 眼里的现在、例行任务的默认时区、界面上的时间都按它算；设置「通用 · 地区」里显示 |
   | model | 大模型。侧边栏的编排数据叫 `SidebarState` |
   | service | 服务商：账号能接的模型服务（`shared/modelServices.ts` 的 `SERVICES`）：DeepSeek、OpenAI、通义千问……，本机的 Ollama、LM Studio、Bionic、oMLX，以及用户自己填地址的兼容接口。都走 OpenAI 兼容接口，在 `/models` 列出模型，连接时就靠它检测地址和 Key |
   | account | 账号：用户接上的一个 service：地址加 Key（Key 只进系统钥匙串，界面只拿到末 4 位）。每个 service 一个账号，兼容接口可以有多个。设置「模型服务」页下半部分列出账号；上半部分「用什么」选 main model 用哪个账号的哪个模型、网络搜索用哪个 DeepSeek 账号，选了就生效 |
-  | Nengyong Key | Nengyong Bot 自己的模型服务（api.nengyongbot.com）的 Key，免注册，买了填进来就能用。还没上线，设置「Nengyong Key」页（`NengyongKeySettings`）只显示筹备中和上线后怎么用；「添加账号」列表最上面也有它一行（`ServiceList`），点了只在原地提示筹备中 |
+  | New Bot Key | New Bot 自己的模型服务的 Key，计划免注册、买了填进来就能用。还没上线，「添加账号」列表最上面有它一行（`ServiceList`），点了只在原地提示筹备中。说明页（`HostedKeySettings`）暂未在设置里开放 |
   | main model | 主模型：设置「模型服务 · 用什么」选的那个账号的模型（`ModelServicesView` 的 `chat`）。没有 model choice 的聊天、任务、例行任务、流程都用它，压缩旧聊天记录只用它 |
   | model choice | 单独指定的模型：Bot 的聊天、Bot 的后台任务（`taskModel`）、Task、Routine、flow 可以记一个「哪个账号的哪个模型」（`ModelChoice`），Task 用自己的，没有就用它按的 flow 的，再没有就用它那个 Bot 后台任务的，开始时就定下来。只能由用户在聊天里要求、Bot 用 set_model 或 start_task、create_routine 的 model 设（每个 Bot 换自己的，主 Bot 还能换别的 Bot 的），界面只读显示（面板「近况」的「模型」：聊天、后台任务两行，和各条的模型标签），不放任何切换入口。连不上、服务那边没有这个模型（404）或账号断开时，那次运行改用 main model（`harness/runModel.ts`），Entry 的 `fallbackFrom` 记下原来的模型 |
   | model catalog | 模型目录：LiteLLM 维护的模型容量与价格表，`harness/modelCatalog.json` 内置一份（更新就重新下载覆盖）；内置的查不到某个模型时，每次启动最多下载一次最新的。用来查上下文容量（`windowTokens`，都查不到按 128k 估）和 price |
@@ -138,11 +143,11 @@ src/        渲染进程（React）。只 import shared。
   | usage | 用量：每调一次模型记一行（`usage` 表：Bot、属于哪次运行、模型、输入 / 命中缓存 / 输出 token）。聊天的一轮连同它的压缩摘要算一次运行，记在实际调用的模型上，一个 Task 算一次运行；设置「用量」页按天（选「今天」时按小时）、Bot、来源（聊天 / 例行任务 / Bot 委托）和模型汇总最近 30 天，看的时候才按 price 估算成钱，不存钱数 |
   | measure | 统计口径：用量页按什么算：花费（人民币或美元）、token 还是运行次数，在用量页右上角的下拉框选、记在 localStorage（`src/settings/measure.ts`），概览、图表和明细都跟着它。人民币按固定汇率 `CNY_PER_USD` 从美元折算；price 始终是美元 |
   | settings | 设置窗口及其数据。不用 key 代指 |
-  | home | 应用目录，默认 `~/.nengyongbot`（`NENGYONGBOT_HOME` 可改）：加密的账号与它们的用处（`model.bin`）、界面语言（`language.json`）、MCP 配置与加密的 MCP 登录（`mcp-logins.bin`）、添加了的编程 Agent（`coding-agents.json`）和 cli tool（`cli-tools.json`）、精细化配置、OKR mode 的开关（`okr.json`）、用户填的 price、局域网访问的开关与配对过的设备（`devices.json`，只存令牌的哈希）、自动备份的设置（`backup.json`、`backup.bin`）和本机的备份（`backups/`）与数据目录 |
+  | home | 应用目录，默认 `~/.new-bot`（`NEW_BOT_HOME` 可改，未设时兼容 `NENGYONGBOT_HOME`）：加密的账号与它们的用处（`model.bin`）、界面语言（`language.json`）、MCP 配置与加密的 MCP 登录（`mcp-logins.bin`）、添加了的编程 Agent（`coding-agents.json`）和 cli tool（`cli-tools.json`）、精细化配置、OKR mode 的开关（`okr.json`）、用户填的 price、局域网访问的开关与配对过的设备（`devices.json`，只存令牌的哈希）、自动备份的设置（`backup.json`、`backup.bin`）和本机的备份（`backups/`）与数据目录 |
   | device | 设备：用户放进来的手机、平板或别的电脑（`shared/devices.ts`）。它在浏览器里打开这台电脑的局域网地址，用的是这台电脑上的 Bot：聊天（也能停下回复）、看面板、开关例行任务、停任务、开小程序；设置、侧边栏编排和数据只在电脑上（`shared/devices.ts` 的 `DEVICE_METHODS`）。界面是 `PhoneApp`：Bot 列表、点开的聊天、抽屉里的面板，没有 island（手机自己的灵动岛就在上面）。设置「设备」页列出它们，随时能移除 |
   | LAN access | 局域网访问：设置「设备」页的开关，默认关。开着时主进程在 4317 端口开 HTTP 服务（`electron/lanServer.ts`）：给设备页面，转发它的 bridge 调用，用 server-sent events 推 `DEVICE_EVENTS` 里的事件。关掉时所有设备立刻断开，配对保留，再开时自己连回来 |
   | pairing | 配对：没连过的浏览器打开局域网地址时请求进来，它的屏幕上显示 4 位配对码，用户在电脑弹出的确认框（`PairingDialog`）里输入这组码，对上了它才拿到设备 Cookie。码只在发请求的那台设备上，别人同时发来的请求放不进来。同一时间只留最新的一个请求，2 分钟没答复就作废 |
-  | dataDir | 数据目录，默认 `home/data`，可在设置里移到别处（新位置记在 `home/data-dir.txt`）：`nengyongbot.db` 与 `library/` |
+  | dataDir | 数据目录，默认 `home/data`，可在设置里移到别处（新位置记在 `home/data-dir.txt`）：`app.db`、`library/` 和 `skills/` |
   | backup | 自动备份（`electron/backups.ts`）：每天一次把数据目录里的数据库、资料库和技能备份到本机和每个 backup target，每台电脑每天一份，每台各留最近 `BACKUP_KEEP_DAYS`（7）天，两台电脑往同一个位置备份也不互相覆盖。按文件内容去重，没变的文件只存一份；本机的只压缩，云端的在这台电脑上用 backup password 加密后再传。启动 2 分钟后、之后每小时看一次哪些位置今天还没备份，失败的过一小时再试，连续 3 天没成功发一次系统通知，点开是设置「数据」页。那一页列出各位置和它们的状态、「立即备份」；「从备份恢复」选一份替换当前数据（走导入：当前数据改名留着），然后重启。不含模型账号和 Key |
   | backup target | 备份位置：自动备份去的一个云端（`shared/backup.ts` 的 `BACKUP_PROVIDERS`）：网盘与 NAS 走 WebDAV（坚果云、群晖、威联通、绿联、极空间、飞牛、其他 WebDAV），对象存储走三家的 S3 兼容接口（阿里云 OSS、腾讯云 COS、火山引擎 TOS）。连接记在 `home/backup.json`，密码和 Secret 只进系统钥匙串（`home/backup.bin`）。先连上才保存；能暂停、移除，移除后已经在那里的备份留着。本机的备份默认在 `home/backups`，能改到别处，但不能在数据目录或安装目录里 |
   | backup password | 备份密码：云端备份的数据密钥由它加密后放在每个位置的 `key.json`；这台电脑把数据密钥存进钥匙串，每天备份不用再输。第一次加云端时设，换电脑时连上已有备份的位置要输入，改了以后旧备份也能用新密码打开；忘了就恢复不了 |

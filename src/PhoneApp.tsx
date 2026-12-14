@@ -1,7 +1,7 @@
 import { AnimatePresence, MotionConfig } from 'motion/react'
 import { useReducer, useState, useSyncExternalStore } from 'react'
 import { BotId, MAIN_BOT_ID } from '../shared/bot'
-import type { NengyongBotBridge } from '../shared/bridge'
+import type { AppBridge } from '../shared/bridge'
 import { latestVersion, type MiniApp } from '../shared/miniApp'
 import type { SidebarState } from '../shared/sidebar'
 import { AbilityDialog, type OpenedAbility, openedSkill } from './bot/AbilityDialog'
@@ -38,7 +38,7 @@ const OpenBotId = BotId.nullable().catch(null)
 const PREFERENCES = Preferences.parse(undefined) // a phone has no settings: the ones a computer starts with
 
 interface Props {
-  bridge: NengyongBotBridge
+  bridge: AppBridge
   connection: ConnectionStore
   initialSidebar: SidebarState
 }

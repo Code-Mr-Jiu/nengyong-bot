@@ -397,7 +397,7 @@ function parseRows<T>(schema: z.ZodType<T>, rows: Record<string, unknown>[]): T[
   })
 }
 
-/** Throws a readable reason unless `file` is a Nengyong Bot database this version can open. */
+/** Throws a readable reason unless `file` is a database this version can open. */
 export function checkDatabase(file: string) {
   const db = new DatabaseSync(file, { readOnly: true })
   try {

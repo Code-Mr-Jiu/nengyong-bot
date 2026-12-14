@@ -13,7 +13,7 @@ import { dutyOf } from '../shared/duty'
 
 let file: string
 beforeEach(() => {
-  file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'store-')), 'data', 'nengyongbot.db')
+  file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'store-')), 'data', 'app.db')
 })
 
 /** Writes straight into the database, the way a hand edit or an older build would. */
@@ -199,10 +199,10 @@ it('backs up into a database that opens with the same data', () => {
   expect(texts(createStore(copy).history('chief'))).toEqual(['a'])
 })
 
-it('refuses a file that is not a Nengyong Bot database', () => {
+it('refuses a file that is not a New Bot database', () => {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, 'hello')
-  expect(() => checkDatabase(file)).toThrow('不是 Nengyong Bot 的数据')
+  expect(() => checkDatabase(file)).toThrow('不是 New Bot 的数据')
 })
 
 it('refuses a database written by a newer version', () => {

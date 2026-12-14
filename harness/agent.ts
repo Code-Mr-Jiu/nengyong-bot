@@ -334,7 +334,7 @@ export function createHarness(options: HarnessOptions) {
         ...(miniApp ? { miniApp } : {}),
       })
     },
-    /** nengyongbot.ask: the page sends its bot a message in the user's name, marked as coming from it. */
+    /** newbot.ask: the page sends its bot a message in the user's name, marked as coming from it. */
     askFromMiniApp(botId: string, miniAppId: string, text: string) {
       return deliver(botId, { kind: 'user', text, miniApp: miniAppRef(botId, miniAppId, true) })
     },

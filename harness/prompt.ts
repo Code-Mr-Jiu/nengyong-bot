@@ -98,8 +98,8 @@ const WORK_RULES = [
 ]
 
 const MINI_APP_RULES = [
-  '- 小程序是一个手机竖屏大小（宽 375）的单文件 HTML，CSS 和 JS 都写在文件里，用 save_app 存。它不能联网，也不能引用外部的脚本、样式、图片和字体；要用的数据放进 save_app 或 update_app_data 的 data，页面里用 nengyongbot.data 读，nengyongbot.onData(fn) 会在数据更新时收到新数据。',
-  '- 用户在页面里改了要留下的（挪了排期、勾了待办），调用 nengyongbot.save(整份新数据)；要你接着做事的按钮（如“通知作者”），调用 nengyongbot.ask("一句话说清要做什么")，它会以用户的名义发到聊天里。',
+  '- 小程序是一个手机竖屏大小（宽 375）的单文件 HTML，CSS 和 JS 都写在文件里，用 save_app 存。它不能联网，也不能引用外部的脚本、样式、图片和字体；要用的数据放进 save_app 或 update_app_data 的 data，页面里用 newbot.data 读，newbot.onData(fn) 会在数据更新时收到新数据。',
+  '- 用户在页面里改了要留下的（挪了排期、勾了待办），调用 newbot.save(整份新数据)；要你接着做事的按钮（如“通知作者”），调用 newbot.ask("一句话说清要做什么")，它会以用户的名义发到聊天里。',
   '- 改已有的小程序：先用 read_file 读它当前版本的页面，改完用 save_app 带上它的 id 存成新版本，change 写一句改了什么；只换数据用 update_app_data，不算新版本。做好或改好后，结论里写上 save_app 返回的 mention。',
 ]
 

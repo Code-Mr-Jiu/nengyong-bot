@@ -1,3 +1,5 @@
+import { APP_NAME } from '../../appIdentity'
+
 export const harness = {
   unknownBot: (id: string) => `未知的 Bot：${id}`,
   noRunningTask: (id: string) => `没有进行中的任务 ${id}`,
@@ -68,8 +70,8 @@ export const harness = {
     notRemote: '只有远程的 MCP 服务要登录',
     loginFailed: (reason: string) => `登录没成功：${reason}`,
     loginLost: '这次登录的信息丢了，再登录一次',
-    loginDone: '登录好了，回到 Nengyong Bot 吧。这个页面可以关掉了。',
-    loginFailedPage: '登录没成功，回到 Nengyong Bot 再试一次。',
+    loginDone: `登录好了，回到 ${APP_NAME} 吧。这个页面可以关掉了。`,
+    loginFailedPage: `登录没成功，回到 ${APP_NAME} 再试一次。`,
     loginRefused: (reason: string) => `对方没让登录${reason ? `：${reason}` : ''}`,
     loginTimedOut: '5 分钟没等到登录完成',
     loginCancelled: '登录取消了',
@@ -80,8 +82,8 @@ export const harness = {
     mainBotDuty:
       '用户的主要 Bot 与总管。接到任务先看是否有合适的专职 Bot，把职责匹配的工作交办给它；没有合适负责人时由我开任务处理。',
     chatOnly: '只能删除聊天里的消息',
-    notDataFile: (name: string) => `不是 Nengyong Bot 的数据文件：${name}`,
-    newerVersion: '数据来自更新版本的 Nengyong Bot，请先升级应用',
+    notDataFile: (name: string) => `不是 ${APP_NAME} 的数据文件：${name}`,
+    newerVersion: `数据来自更新版本的 ${APP_NAME}，请先升级应用`,
   },
   duty: {
     offerGone: '找不到这张职责卡了',

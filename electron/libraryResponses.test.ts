@@ -12,7 +12,7 @@ let store: Store
 let workspace: Workspace
 beforeEach(() => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'library-responses-'))
-  store = createStore(path.join(dir, 'nengyongbot.db'))
+  store = createStore(path.join(dir, 'app.db'))
   store.syncRoster([{ id: 'chief', name: '小满' }])
   workspace = createWorkspace(path.join(dir, 'library'))
 })

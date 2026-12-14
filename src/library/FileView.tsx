@@ -1,7 +1,7 @@
 import { AnimatePresence } from 'motion/react'
 import { type KeyboardEvent, type MouseEvent, Suspense, use, useState } from 'react'
 import { mediaType } from '../../shared/attachment'
-import type { LibraryFile, LibraryVersion, NengyongBotBridge } from '../../shared/bridge'
+import type { LibraryFile, LibraryVersion, AppBridge } from '../../shared/bridge'
 import { strings } from '../../shared/strings'
 import { ipcErrorMessage, type Loaded, settle } from '../ipcErrorMessage'
 import { timeLabel } from '../timeLabel'
@@ -16,7 +16,7 @@ import { SourceEditor } from './SourceEditor'
 import { VersionHistory } from './VersionHistory'
 
 export type LibraryReader = Pick<
-  NengyongBotBridge,
+  AppBridge,
   'readLibraryFile' | 'saveLibraryFile' | 'libraryVersions' | 'revealLibraryItem' | 'openLibraryItem' | 'attachmentUrl'
 >
 

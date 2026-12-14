@@ -1,3 +1,4 @@
+import { APP_NAME, APP_SLUG } from '../../appIdentity'
 import { plural } from '../../language'
 import type { Strings } from '../../strings'
 
@@ -5,7 +6,7 @@ export const demo: Strings['demo'] = {
   disclaimer: {
     banner: "Demo mode: the bots, chats and figures here are made-up samples, not anyone's real data",
     title: 'This is a demo',
-    body: "You opened the Nengyong Bot demo in a browser. The bots in the sidebar, their chats, mini apps and figures are samples written into the code: not your data, and not anyone else's. To use it for real, download the desktop app, or run npm run app in the project.",
+    body: `You opened the ${APP_NAME} demo in a browser. The bots in the sidebar, their chats, mini apps and figures are samples written into the code: not your data, and not anyone else's. To use it for real, download the desktop app, or run npm run app in the project.`,
     understood: 'Got it',
   },
   bots: {
@@ -188,7 +189,7 @@ The sync plan draft is in \`sync/sync-plan-draft.md\` if you want a look.`,
     invoiceCheck: 'Check the expense receipts',
   },
   library: {
-    export: 'exports/nengyongbot-export-Max.json',
+    export: `exports/${APP_SLUG}-export-Max.json`,
     syncPlan: 'sync/sync-plan-draft.md',
     feedback: 'feedback/sync-feedback.md',
     settingsShot: 'screenshots/sync-settings.png',

@@ -12,7 +12,7 @@ import { createWorkspace } from './workspace'
 
 it('saves a task before appending to its transcript so task runs stay out of chat search', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-order-'))
-  const store = createStore(path.join(dir, 'nengyongbot.db'))
+  const store = createStore(path.join(dir, 'app.db'))
   store.syncRoster([{ id: 'chief', name: 'CEO' }])
   const runner = createTaskRunner({
     store,

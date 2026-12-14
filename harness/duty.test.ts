@@ -12,7 +12,7 @@ let store: Store
 let emit: (event: HarnessEvent) => void
 
 beforeEach(() => {
-  store = createStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'duty-')), 'data', 'nengyongbot.db'))
+  store = createStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'duty-')), 'data', 'app.db'))
   store.syncRoster([
     { id: 'chief', name: 'CEO' },
     { id: 'writer', name: '公众号运营' },

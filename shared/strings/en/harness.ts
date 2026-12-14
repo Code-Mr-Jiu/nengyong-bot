@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../appIdentity'
 import type { Strings } from '../../strings'
 
 export const harness: Strings['harness'] = {
@@ -78,8 +79,8 @@ export const harness: Strings['harness'] = {
     notRemote: 'Only remote MCP servers need a login',
     loginFailed: (reason) => `The login did not go through: ${reason}`,
     loginLost: 'What this login needed was lost; log in again',
-    loginDone: 'Logged in. Go back to Nengyong Bot; you can close this page.',
-    loginFailedPage: 'The login did not go through. Go back to Nengyong Bot and try again.',
+    loginDone: `Logged in. Go back to ${APP_NAME}; you can close this page.`,
+    loginFailedPage: `The login did not go through. Go back to ${APP_NAME} and try again.`,
     loginRefused: (reason) => `The server did not let you log in${reason ? `: ${reason}` : ''}`,
     loginTimedOut: 'The login was not finished within 5 minutes',
     loginCancelled: 'The login was cancelled',
@@ -90,8 +91,8 @@ export const harness: Strings['harness'] = {
     mainBotDuty:
       "The user's main bot and chief of staff. Given a job, first check whether a dedicated bot fits it and hand the work to the one whose job matches; when none fits, I start a task for it myself.",
     chatOnly: 'Only messages in the chat can be deleted',
-    notDataFile: (name) => `Not a Nengyong Bot data file: ${name}`,
-    newerVersion: 'The data comes from a newer version of Nengyong Bot; update the app first',
+    notDataFile: (name) => `Not a ${APP_NAME} data file: ${name}`,
+    newerVersion: `The data comes from a newer version of ${APP_NAME}; update the app first`,
   },
   duty: {
     offerGone: 'This duty card is gone',

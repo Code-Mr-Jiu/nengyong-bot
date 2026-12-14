@@ -1,3 +1,5 @@
+import { APP_NAME } from '../../appIdentity'
+
 // a tool not listed shows by its name
 const VERBS: Record<string, string> = {
   read_file: '读',
@@ -15,7 +17,7 @@ const VERBS: Record<string, string> = {
 }
 
 export const task = {
-  self: 'Nengyong Bot', // who works on a task that hands nothing to a coding agent
+  self: APP_NAME, // who works on a task that hands nothing to a coding agent
   back: '近况',
   others: '这个 Bot 正在跑的任务',
   open: (title: string) => `查看任务 ${title}`,

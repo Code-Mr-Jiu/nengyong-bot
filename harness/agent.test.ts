@@ -73,7 +73,7 @@ function setup(
   models = choicesOf(),
   codingAgents = NO_CODING_AGENTS,
 ) {
-  const store = createStore(path.join(dir, 'nengyongbot.db'))
+  const store = createStore(path.join(dir, 'app.db'))
   store.syncRoster([
     { id: 'chief', name: 'CEO' },
     { id: 'secretary', name: '秘书' },
@@ -1389,7 +1389,7 @@ describe('background tasks', () => {
     const normal = setup(restarted).store
     expect(kinds(normal).filter((kind) => kind === 'task-result')).toHaveLength(1)
     normal.close()
-    fs.renameSync(snapshot, path.join(dir, 'nengyongbot.db'))
+    fs.renameSync(snapshot, path.join(dir, 'app.db'))
     for (let restart = 0; restart < 2; restart++) {
       const reopened = setup(restarted).store
       expect(reopened.history('chief').filter((entry) => entry.kind === 'task-result')).toMatchObject([

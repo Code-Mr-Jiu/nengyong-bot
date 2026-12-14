@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAIN_BOT, secretary } from '../shared/bot'
-import { type HarnessEvent, type McpConfigView, type NengyongBotBridge, type TaskView } from '../shared/bridge'
+import { type HarnessEvent, type McpConfigView, type AppBridge, type TaskView } from '../shared/bridge'
 import { BYTES_PER_MB, DEFAULT_LIMITS, type Limits, MESSAGE_MAX_CHARS } from '../shared/limits'
 import type { ModelServicesView } from '../shared/modelServices'
 import type { UsageView } from '../shared/usage'
@@ -59,19 +59,33 @@ describe('App on the demo bridge', () => {
     expect(screen.getByRole('complementary', { name: 'Bot 详情' })).toBeInTheDocument()
   })
 
+  it('keeps the old selection and saves it under the new key after upgrading', () => {
+    localStorage.setItem('nengyongbot:botId', '"fitness"')
+    renderDemoApp()
+    expect(screen.getByRole('textbox', { name: '跟 健身教练 说点什么' })).toBeInTheDocument()
+    expect(localStorage.getItem('app:botId')).toBe('"fitness"')
+  })
+
+  it('prefers a newer selection to one left over from the old version', () => {
+    localStorage.setItem('nengyongbot:botId', '"chief"')
+    localStorage.setItem('app:botId', '"fitness"')
+    renderDemoApp()
+    expect(screen.getByRole('textbox', { name: '跟 健身教练 说点什么' })).toBeInTheDocument()
+  })
+
   it('falls back to defaults when stored state is corrupted or stale', () => {
-    localStorage.setItem('nengyongbot:botId', '"deleted-bot"')
-    localStorage.setItem('nengyongbot:sidebarWidth', '99999')
-    localStorage.setItem('nengyongbot:sidebarCollapsed', '{not json')
+    localStorage.setItem('app:botId', '"deleted-bot"')
+    localStorage.setItem('app:sidebarWidth', '99999')
+    localStorage.setItem('app:sidebarCollapsed', '{not json')
     renderDemoApp()
     expect(screen.getByRole('textbox', { name: '跟 小满 说点什么' })).toBeInTheDocument()
     expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '392')
   })
 
   it('narrows a wide panel so the chat keeps its room when the sidebar expands or the window shrinks', async () => {
-    localStorage.setItem('nengyongbot:panelOpen', 'true')
-    localStorage.setItem('nengyongbot:panelWidth', '900')
-    localStorage.setItem('nengyongbot:sidebarCollapsed', 'true')
+    localStorage.setItem('app:panelOpen', 'true')
+    localStorage.setItem('app:panelWidth', '900')
+    localStorage.setItem('app:sidebarCollapsed', 'true')
     const { user } = renderDemoApp()
     const panelWidth = () => screen.getByRole('separator', { name: '调整详情面板宽度' }).getAttribute('aria-valuenow')
     expect(panelWidth()).toBe(String(window.innerWidth - 92 - 440))
@@ -141,7 +155,7 @@ const CONNECTED: ModelServicesView = {
 const NOTHING_CONNECTED: ModelServicesView = { accounts: [], chat: null, searchAccountId: null }
 const NO_MODELS = { main: null, chat: null, tasks: null }
 
-function fakeBridge(hasModel = true): NengyongBotBridge {
+function fakeBridge(hasModel = true): AppBridge {
   return {
     isMac: false,
     getLanguage: vi.fn(async () => 'zh' as const),
@@ -200,13 +214,13 @@ function fakeBridge(hasModel = true): NengyongBotBridge {
     needsOnboarding: vi.fn(async () => false),
     saveSidebar: vi.fn(async () => []),
     deleteBot: vi.fn(async () => {}),
-    getDataDir: vi.fn(async () => '/Users/me/.nengyongbot/data'),
+    getDataDir: vi.fn(async () => '/Users/me/.new-bot/data'),
     openDataDir: vi.fn(async () => {}),
     moveDataDir: vi.fn(async () => {}),
-    exportData: vi.fn(async () => '/Users/me/Desktop/Nengyong Bot 备份 2026-11-18 2305'),
+    exportData: vi.fn(async () => '/Users/me/Desktop/New Bot 备份 2026-11-18 2305'),
     importData: vi.fn(async () => {}),
     getBackup: vi.fn(async () => ({
-      localDir: '/Users/me/.nengyongbot/backups',
+      localDir: '/Users/me/.new-bot/backups',
       local: { lastAt: null, failure: null },
       targets: [],
       hasPassword: false,
@@ -270,7 +284,7 @@ const failedTask = (): TaskView => ({
   failureReason: '连不上 GitHub',
 })
 
-let bridge: NengyongBotBridge
+let bridge: AppBridge
 const renderApp = () => render(<App bridge={bridge} initialSidebar={DEMO_SIDEBAR} />)
 
 beforeEach(() => {
@@ -546,16 +560,16 @@ describe('App on a scripted bridge', () => {
     await user.click(screen.getByRole('button', { name: '设置' }))
     // the page suspends until the data dir is read; outside act, the test environment never lets it resume
     await act(() => user.click(screen.getByRole('button', { name: '数据' })))
-    expect(await screen.findByText('/Users/me/.nengyongbot/data')).toBeInTheDocument()
+    expect(await screen.findByText('/Users/me/.new-bot/data')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '导出…' }))
-    expect(await screen.findByText('已导出到 /Users/me/Desktop/Nengyong Bot 备份 2026-11-18 2305')).toBeInTheDocument()
+    expect(await screen.findByText('已导出到 /Users/me/Desktop/New Bot 备份 2026-11-18 2305')).toBeInTheDocument()
   })
 
   it('opens the release notes from the version at the bottom of the settings', async () => {
     const user = userEvent.setup()
     renderApp()
     await user.click(screen.getByRole('button', { name: '设置' }))
-    await user.click(screen.getByRole('button', { name: /^Nengyong Bot \d+\.\d+\.\d+(-[\w.]+)? · 更新记录$/ }))
+    await user.click(screen.getByRole('button', { name: /^New Bot \d+\.\d+\.\d+(-[\w.]+)? · 更新记录$/ }))
     expect(screen.getByRole('heading', { name: '更新记录' })).toBeInTheDocument()
     await user.click(screen.getAllByRole('button', { name: /^放大：/ })[0])
     expect(screen.getByRole('button', { name: '缩小' })).toBeInTheDocument()
@@ -565,7 +579,7 @@ describe('App on a scripted bridge', () => {
 
   it('shows why opening the data dir failed, without the IPC prefix', async () => {
     const openDataDir = vi.fn(async () =>
-      Promise.reject(new Error("Error invoking remote method 'nengyongbot:openDataDir': Error: 打不开数据目录")),
+      Promise.reject(new Error("Error invoking remote method 'app:openDataDir': Error: 打不开数据目录")),
     )
     bridge = { ...fakeBridge(), openDataDir }
     const user = userEvent.setup()
@@ -738,7 +752,7 @@ describe('App on a scripted bridge', () => {
   it('shows why a task could not be stopped', async () => {
     const user = userEvent.setup()
     bridge.stopTask = vi.fn(async () => {
-      throw new Error("Error invoking remote method 'nengyongbot:stopTask': Error: 没有进行中的任务 t1")
+      throw new Error("Error invoking remote method 'app:stopTask': Error: 没有进行中的任务 t1")
     })
     renderApp()
     await user.click(screen.getByRole('button', { name: '展开面板' }))
@@ -783,7 +797,7 @@ describe('updates', () => {
   }
   const openReleaseNotes = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(screen.getByRole('button', { name: '设置' }))
-    await user.click(screen.getByRole('button', { name: /^Nengyong Bot \d+\.\d+\.\d+(-[\w.]+)? · / }))
+    await user.click(screen.getByRole('button', { name: /^New Bot \d+\.\d+\.\d+(-[\w.]+)? · / }))
   }
 
   it('offers a newer version found after launch, and downloads it only when asked', async () => {
@@ -811,9 +825,7 @@ describe('updates', () => {
   it('says it is restarting once the download is done, and why when it fails', async () => {
     const installUpdate = vi
       .fn<() => Promise<void>>()
-      .mockRejectedValueOnce(
-        new Error("Error invoking remote method 'nengyongbot:installUpdate': Error: 新版本没下载完"),
-      )
+      .mockRejectedValueOnce(new Error("Error invoking remote method 'app:installUpdate': Error: 新版本没下载完"))
       .mockResolvedValueOnce(undefined)
     bridge = { ...fakeBridge(), checkForUpdate: vi.fn(async () => NEWER), installUpdate }
     const user = await launch()
@@ -858,7 +870,7 @@ describe('updates', () => {
     await waitFor(() => expect(screen.queryByRole('heading', { name: '发现新版本 9.0.0' })).not.toBeInTheDocument())
 
     await user.click(screen.getByRole('button', { name: '设置' }))
-    await user.click(screen.getByRole('button', { name: /^Nengyong Bot .* · 有新版本$/ }))
+    await user.click(screen.getByRole('button', { name: /^New Bot .* · 有新版本$/ }))
     expect(screen.getByRole('status')).toHaveTextContent('发现新版本 9.0.0（12月1日发布）')
     expect(screen.getByRole('button', { name: '立即更新' })).toBeInTheDocument()
   })
@@ -891,7 +903,7 @@ describe('updates', () => {
     bridge = {
       ...fakeBridge(),
       checkForUpdate: vi.fn(async () =>
-        Promise.reject(new Error("Error invoking remote method 'nengyongbot:checkForUpdate': Error: 连不上 GitHub")),
+        Promise.reject(new Error("Error invoking remote method 'app:checkForUpdate': Error: 连不上 GitHub")),
       ),
     }
     const user = userEvent.setup()
@@ -909,7 +921,7 @@ describe('updates', () => {
   })
 
   it('says once what the new version brought, on its first run', async () => {
-    localStorage.setItem('nengyongbot:lastVersion', JSON.stringify('0.9.0'))
+    localStorage.setItem('app:lastVersion', JSON.stringify('0.9.0'))
     const user = userEvent.setup()
     const { unmount } = renderApp()
     expect(screen.getByRole('heading', { name: `已更新到 ${RELEASES[0].version}` })).toBeInTheDocument()
@@ -1464,7 +1476,7 @@ describe('the island at the top of the chat', () => {
     Array.from({ length: count }, (_, index) => ({ ...stamp(index + 1), kind: 'user' as const, text: '在吗' }))
   const island = () => screen.findByRole('button', { name: /小满\s*Lv\.\s*2/ })
 
-  const debugOff = () => localStorage.setItem('nengyongbot:preferences', JSON.stringify({ isDebug: false }))
+  const debugOff = () => localStorage.setItem('app:preferences', JSON.stringify({ isDebug: false }))
 
   it("shows the open bot's level, and its details on a click until Esc", async () => {
     debugOff()
@@ -1648,7 +1660,7 @@ describe('新手指引', () => {
 
   it('leaves the main bot with its chat alone once the user graduates', async () => {
     localStorage.setItem(
-      'nengyongbot:guide',
+      'app:guide',
       JSON.stringify({
         startedAt: 0,
         done: ['hello', 'island', 'hire', 'section', 'routine', 'panel', 'theme'],
