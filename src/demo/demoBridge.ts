@@ -277,6 +277,12 @@ export function createDemoBridge(): AppBridge {
     },
     miniAppHtml: async (_botId, miniAppId, version) => pageOf(miniAppId, version),
     history: async (botId) => transcripts.get(botId) ?? [],
+    async taskConclusion(botId, resultSeq) {
+      const entry = transcripts.get(botId)?.find((item) => item.seq === resultSeq)
+      if (entry?.kind !== 'task-result' || entry.status !== 'done')
+        throw new Error(strings().harness.tasks.conclusionMissing)
+      return entry.text
+    },
     searchChats: async (request) =>
       demoSearchChats(
         transcripts,

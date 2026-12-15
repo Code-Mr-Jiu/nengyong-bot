@@ -170,6 +170,8 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
     miniAppHtml: (botId, miniAppId, version) =>
       miniAppHtml(store, workspace, BotId.parse(botId), MiniAppId.parse(miniAppId), Version.parse(version)),
     history: (botId) => store.history(BotId.parse(botId)),
+    taskConclusion: (botId, resultSeq) =>
+      harness.taskConclusion(BotId.parse(botId), z.number().int().positive().parse(resultSeq)),
     searchChats: (request) => searchChatsFor(store.search, ChatSearchRequest.parse(request), store.get().roster),
     deleteMessages: (botId, seqs) => harness.deleteMessages(BotId.parse(botId), Seqs.parse(seqs)),
     previews: () => Object.fromEntries(store.get().roster.map((id) => [id, store.preview(id)])),

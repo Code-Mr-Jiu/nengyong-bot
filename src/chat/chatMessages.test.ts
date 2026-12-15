@@ -60,6 +60,23 @@ it('shows a task result as a one-line note, before the reply that reports it', (
   ])
 })
 
+it('opens a marked preview by chat seq even without the model hint and leaves ordinary history references alone', () => {
+  const result = { kind: 'task-result', title: '日报', status: 'done' } as const
+  const entries = [
+    { ...result, ...stamp(5, now), taskId: 't1', text: '开头…', isClipped: true as const },
+    { ...result, ...stamp(6, now), taskId: 't2', text: '原文…见 read_history t2#5。' },
+  ]
+  const messages = chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], now)
+  expect(messages[0]).toMatchObject({ resultSeq: 5, result: '开头…' })
+  expect(messages[1]).toEqual({
+    kind: 'task-result',
+    taskId: 't2',
+    text: '日报 · 已完成',
+    result: entries[1].text,
+    time: '今天 12:00',
+  })
+})
+
 it('shows each task the bot started as a card where it started it, of the bot it went to, and none for a start that failed', () => {
   const startTask = (seq: number, input: object, output: object) => ({
     ...stamp(seq, now),

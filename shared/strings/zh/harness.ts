@@ -8,6 +8,8 @@ export const harness = {
   botNotDismissed: '先在侧边栏让它离职，才能彻底删除',
   chat: {
     attachment: '（附件）',
+    stopRequested: (title: string) => `已向「${title}」发出停止请求，聊天回复仍在排队。`,
+    updateRecorded: (title: string) => `「${title}」已记录新要求，等待任务读取。聊天回复仍在排队。`,
     traceTitle: '聊天',
     quoteMissing: '要回复的那条消息不在这段聊天里',
     summaryFailed: '模型没有返回完整的聊天摘要，原记录已保留。请重试，或换个主模型',
@@ -44,6 +46,7 @@ export const harness = {
     notDelivered: '任务已结束，新要求未送达。请核对已完成的操作后再继续。',
     changed: '新要求正在送达，这次工具调用已取消。请先阅读新要求。',
     noConclusion: '任务结束了，但没有写出结论',
+    conclusionMissing: '找不到完整结论，下面是聊天中保存的部分。',
     timedOut: '超时：任务运行太久仍未完成，已中止',
     interrupted: '应用在任务进行中退出了，任务被打断，没有做完',
     outOfSteps: (lastStatus: string | undefined) => `步数用完仍未完成${lastStatus ? `，停在「${lastStatus}」` : ''}`,

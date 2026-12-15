@@ -23,6 +23,7 @@ export const task: Strings['task'] = {
   back: 'Activity',
   others: 'Tasks this bot is running',
   open: (title) => `Open task ${title}`,
+  stop: (title) => `Stop task ${title}`,
   phase: {
     waiting: 'Queued',
     running: 'Running',

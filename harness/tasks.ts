@@ -24,6 +24,8 @@ import type { EntryInput, Task } from './types'
 import { workTools } from './workTools'
 import type { Workspace } from './workspace'
 
+type Conclusion = Pick<TaskResult, 'text' | 'isClipped'>
+
 export const RECENT_TASKS = 20
 const TIMED_OUT = 'timed-out'
 
@@ -63,7 +65,7 @@ export function createTaskRunner(options: TaskRunnerOptions) {
     const text = task.amendments?.some((item) => !item.isDelivered)
       ? [words.interrupted, words.notDelivered].join('\n')
       : words.interrupted
-    const result = saveResult(task, 'interrupted', text, null)
+    const result = saveResult(task, 'interrupted', { text }, null)
     if (result) store.append(task.requestedBy, result)
   }
 
@@ -158,19 +160,19 @@ export function createTaskRunner(options: TaskRunnerOptions) {
       const { closing, finishReason } = await runTask(task, run, abortSignal, deadline, steering)
       if (abortSignal.aborted) return endAborted(task.id, abortSignal, run)
       if (store.task(task.id)?.amendments?.some((change) => !change.isDelivered))
-        return finish(task.id, 'failed', strings().harness.tasks.notDelivered, run)
-      if (finishReason === 'tool-calls') return finish(task.id, 'failed', outOfSteps(task.id), run)
+        return finish(task.id, 'failed', { text: strings().harness.tasks.notDelivered }, run)
+      if (finishReason === 'tool-calls') return finish(task.id, 'failed', { text: outOfSteps(task.id) }, run)
       const hasWords = closing !== undefined && /[\p{L}\p{N}]/u.test(closing.text)
-      if (!hasWords) return finish(task.id, 'failed', strings().harness.tasks.noConclusion, run)
+      if (!hasWords) return finish(task.id, 'failed', { text: strings().harness.tasks.noConclusion }, run)
       finish(task.id, 'done', resultText(task.id, closing, limits().taskResultChars), run)
     } catch (error) {
       if (abortSignal.aborted) return endAborted(task.id, abortSignal, run)
-      finish(task.id, 'failed', clip(describeError(error).message, limits().taskResultChars), run)
+      finish(task.id, 'failed', { text: clip(describeError(error).message, limits().taskResultChars) }, run)
     }
   }
 
   function endAborted(taskId: string, abortSignal: AbortSignal, run: RunModel | null) {
-    if (abortSignal.reason === TIMED_OUT) finish(taskId, 'failed', strings().harness.tasks.timedOut, run)
+    if (abortSignal.reason === TIMED_OUT) finish(taskId, 'failed', { text: strings().harness.tasks.timedOut }, run)
   }
 
   function outOfSteps(taskId: string): string {
@@ -276,16 +278,21 @@ export function createTaskRunner(options: TaskRunnerOptions) {
     })
   }
 
-  function finish(taskId: string, status: 'done' | 'failed', text: string, run: RunModel | null) {
+  function finish(taskId: string, status: 'done' | 'failed', conclusion: Conclusion, run: RunModel | null) {
     const task = store.task(taskId)
     if (task?.status !== 'running') return
-    const result = saveResult(task, status, text, run)
+    const result = saveResult(task, status, conclusion, run)
     publish(task.botId)
     if (result) deliver(task.requestedBy, result)
   }
 
-  function saveResult(task: Task, status: 'done' | 'failed' | 'interrupted', text: string, run: RunModel | null) {
-    const failureReason = status === 'failed' ? text : undefined
+  function saveResult(
+    task: Task,
+    status: 'done' | 'failed' | 'interrupted',
+    conclusion: Conclusion,
+    run: RunModel | null,
+  ) {
+    const failureReason = status === 'failed' ? conclusion.text : undefined
     const result: TaskResult | undefined = store.get().bots[task.requestedBy]
       ? {
           kind: 'task-result',
@@ -293,7 +300,7 @@ export function createTaskRunner(options: TaskRunnerOptions) {
           taskId: task.id,
           title: task.title,
           status: status === 'interrupted' ? 'failed' : status,
-          text,
+          ...conclusion,
           flowId: task.flowId,
           model: run?.name(),
           fallbackFrom: run?.fallbackFrom(),
@@ -380,9 +387,9 @@ export function taskView(task: Task): TaskView {
   }
 }
 
-function resultText(taskId: string, conclusion: { seq: number; text: string }, maxChars: number): string {
+function resultText(taskId: string, conclusion: { seq: number; text: string }, maxChars: number): Conclusion {
   const { text, seq } = conclusion
-  if (text.length <= maxChars) return text
+  if (text.length <= maxChars) return { text }
   const ref = `${taskId}#${seq}`
-  return `${clip(text, maxChars)}…${strings().harness.tasks.resultClipped(text.length, ref)}`
+  return { text: `${clip(text, maxChars)}…${strings().harness.tasks.resultClipped(text.length, ref)}`, isClipped: true }
 }

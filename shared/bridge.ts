@@ -40,6 +40,7 @@ export interface AppBridge {
   deleteMiniApp: (botId: string, miniAppId: string) => Promise<void> // its versions and data too
   miniAppHtml: (botId: string, miniAppId: string, version: number) => Promise<string> // one file that runs offline, to export
   history: (botId: string) => Promise<Entry[]>
+  taskConclusion: (botId: string, resultSeq: number) => Promise<string> // from the task result in the requesting chat
   searchChats: (request: ChatSearchRequest) => Promise<ChatSearchResult> // user and bot messages across active roster bots
   deleteMessages: (botId: string, seqs: number[]) => Promise<void> // user and bot messages of its chat; gone from every read, the model's included
   previews: () => Promise<Record<string, Preview>> // of every bot, for the sidebar before its chat is read
@@ -147,6 +148,7 @@ export const TaskResult = z.object({
   title: z.string(),
   status: z.enum(['done', 'failed']),
   text: z.string(),
+  isClipped: z.literal(true).optional(), // the chat holds a preview; the task's last entry holds the full conclusion
   flowId: z.string().optional(), // the flow of this chat's bot the task followed
   model: z.string().optional(), // what it ran on, absent on results from before it was recorded
   fallbackFrom: z.string().optional(), // as on a bot entry
@@ -156,6 +158,7 @@ export type TaskResult = z.infer<typeof TaskResult>
 export const UserInput = z.object({
   kind: z.literal('user'),
   text: z.string(),
+  appliedToTask: z.string().optional(), // already handled before the chat read the message
   attachments: z.array(z.string()).optional(), // library paths
   quote: Quote.optional(),
   // the mini app of this bot that was open when the user wrote it, or that sent it for them (newbot.ask)
@@ -229,7 +232,7 @@ export type HarnessEvent =
   | { kind: 'deleted'; botId: string; seqs: number[]; count: number; preview: Preview }
   | { kind: 'streaming'; botId: string; text: string } // the message being streamed right now ('' clears it)
   | { kind: 'busy'; botId: string; busy: boolean; runId: string } // runId: the turn starting or ending, which stopReply names
-  | { kind: 'queued'; botId: string; texts: string[] } // user messages waiting for the running turn to end; [] once read
+  | { kind: 'queued'; botId: string; texts: string[]; taskNotice?: string } // user messages waiting for the running turn to end; [] once read
   | { kind: 'activity'; botId: string; activity: Activity } // what the bot is doing right now, for the progress row
   | { kind: 'bot-created'; bot: NewBot }
   | { kind: 'bot-renamed'; botId: string; name: string }

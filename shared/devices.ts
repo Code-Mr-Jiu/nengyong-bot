@@ -43,6 +43,7 @@ export const DEVICE_METHODS = [
   'deleteMiniApp',
   'miniAppHtml',
   'history',
+  'taskConclusion',
   'deleteMessages',
   'previews',
   'panel',

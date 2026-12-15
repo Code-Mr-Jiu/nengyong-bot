@@ -171,6 +171,7 @@ function fakeBridge(hasModel = true): AppBridge {
     deleteMiniApp: vi.fn(async () => {}),
     miniAppHtml: vi.fn(async () => ''),
     history: vi.fn(async () => []),
+    taskConclusion: vi.fn(async () => ''),
     searchChats: vi.fn(async () => ({ groups: [], elapsedMs: 0 })),
     deleteMessages: vi.fn(async (botId: string, seqs: number[]) => {
       for (const listener of listeners)
@@ -732,6 +733,66 @@ describe('App on a scripted bridge', () => {
     await user.click(within(panel).getByRole('button', { name: '停下' }))
     await user.click(within(panel).getByRole('button', { name: '停下' }))
     expect(bridge.stopTask).toHaveBeenCalledWith('chief', 't1')
+  })
+
+  it('shows when a stop is already sent while only the chat reply is still queued', async () => {
+    renderApp()
+    const taskNotice = '已向「周报」发出停止请求，聊天回复仍在排队。'
+    await emit({ kind: 'queued', botId: 'chief', texts: ['停下周报'], taskNotice })
+    expect(screen.getByText(taskNotice)).toBeInTheDocument()
+    await emit({ kind: 'queued', botId: 'chief', texts: [] })
+    expect(screen.queryByText(taskNotice)).not.toBeInTheDocument()
+  })
+
+  const showTaskCard = (seq: number, task: TaskView) =>
+    emit({
+      kind: 'entry',
+      botId: 'chief',
+      entry: {
+        ...stamp(seq),
+        kind: 'tool',
+        name: 'start_task',
+        input: { botId: 'secretary', title: task.title },
+        output: { taskId: task.id },
+      },
+    })
+
+  it.each(['running', 'waiting'] as const)('stops a %s task from its card during a reply', async (status) => {
+    const user = userEvent.setup()
+    renderApp()
+    const task = { ...failedTask(), status, endedAt: null, requestedBy: 'chief', isRoutine: false }
+    await emit({ kind: 'busy', botId: 'chief', busy: true, runId: 'r1' })
+    await emit({ kind: 'tasks', botId: 'secretary', tasks: [task] })
+    await showTaskCard(1, task)
+    const list = within(screen.getByTestId('messages'))
+    const stop = () => list.getByRole('button', { name: '停下任务 整理反馈' })
+    await user.click(stop())
+    await user.click(list.getByRole('button', { name: '取消' }))
+    expect(list.queryByRole('button', { name: '确认停下' })).not.toBeInTheDocument()
+    await user.click(stop())
+    expect(bridge.stopTask).not.toHaveBeenCalled()
+    await user.click(list.getByRole('button', { name: '确认停下' }))
+    expect(bridge.stopTask).toHaveBeenCalledExactlyOnceWith('secretary', task.id)
+    expect(bridge.send).not.toHaveBeenCalled()
+    expect(bridge.stopReply).not.toHaveBeenCalled()
+    await emit({ kind: 'tasks', botId: 'secretary', tasks: [{ ...task, status: 'stopped', endedAt: Date.now() }] })
+    expect(list.queryByRole('button', { name: /停下/ })).not.toBeInTheDocument()
+  })
+
+  it('never moves a stop confirmation to another task when earlier messages disappear', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    const first = { ...failedTask(), status: 'running', endedAt: null, requestedBy: 'chief', isRoutine: false } as const
+    const second = { ...first, id: 'report', title: '周报' }
+    await emit({ kind: 'tasks', botId: 'secretary', tasks: [first, second] })
+    await emit({ kind: 'entry', botId: 'chief', entry: { ...stamp(1), kind: 'user', text: '开始吧' } })
+    await showTaskCard(2, first)
+    await showTaskCard(3, second)
+    const list = within(screen.getByTestId('messages'))
+    await user.click(list.getByRole('button', { name: '停下任务 整理反馈' }))
+    expect(list.getByRole('button', { name: '确认停下' })).toBeInTheDocument()
+    await emit({ kind: 'deleted', botId: 'chief', seqs: [1], count: 0, preview: { reply: '', lastAt: null } })
+    expect(list.getByRole('button', { name: '停下任务 周报', expanded: false })).toBeInTheDocument()
   })
 
   it('lets the user confirm a change or stop in the chat that found the delegated task', async () => {
@@ -1604,6 +1665,58 @@ describe('the island at the top of the chat', () => {
     expect(screen.getByText('九点集合')).toBeInTheDocument()
     await user.click(button)
     expect(screen.queryByText('九点集合')).not.toBeInTheDocument()
+    expect(bridge.send).not.toHaveBeenCalled()
+    expect(bridge.taskConclusion).not.toHaveBeenCalled()
+  })
+
+  it('loads a clipped conclusion only on expansion, using the chat entry and never a ref in the text', async () => {
+    const result = {
+      ...stamp(7),
+      kind: 'task-result' as const,
+      taskId: 't1',
+      title: '排班',
+      status: 'done' as const,
+      text: '开头… (the conclusion has 3004 characters; open t1#88 with read_history for all of it, reading on as it says)',
+    }
+    bridge = {
+      ...fakeBridge(),
+      history: vi.fn(async () => [result]),
+      taskConclusion: vi.fn(async () => '开头\n\n**九点集合**'),
+    }
+    const user = userEvent.setup()
+    renderApp()
+    const button = await screen.findByRole('button', { name: '排班 · 已完成' })
+    expect(bridge.taskConclusion).not.toHaveBeenCalled()
+    await user.click(button)
+    expect(await screen.findByText('九点集合')).toBeInTheDocument()
+    expect(screen.queryByText(/read_history/)).not.toBeInTheDocument()
+    expect(bridge.taskConclusion).toHaveBeenCalledWith('chief', 7)
+    await user.click(button)
+    await user.click(button)
+    expect(bridge.taskConclusion).toHaveBeenCalledTimes(1)
+    expect(bridge.send).not.toHaveBeenCalled()
+  })
+
+  it('keeps a clipped preview on a failed read and retries without a new chat turn', async () => {
+    const result = {
+      ...stamp(8),
+      kind: 'task-result' as const,
+      taskId: 't2',
+      title: '排班',
+      status: 'done' as const,
+      text: '已排妥…（结论共 3004 字，全文用 read_history 打开 t2#3，按提示续读）',
+    }
+    bridge = {
+      ...fakeBridge(),
+      history: vi.fn(async () => [result]),
+      taskConclusion: vi.fn(async () => '已排妥，九点集合').mockRejectedValueOnce(new Error('读取失败')),
+    }
+    const user = userEvent.setup()
+    renderApp()
+    await user.click(await screen.findByRole('button', { name: '排班 · 已完成' }))
+    expect(await screen.findByText(/已排妥/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '重新读取' }))
+    expect(await screen.findByText('已排妥，九点集合')).toBeInTheDocument()
     expect(bridge.send).not.toHaveBeenCalled()
   })
 

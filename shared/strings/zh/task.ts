@@ -21,6 +21,7 @@ export const task = {
   back: '近况',
   others: '这个 Bot 正在跑的任务',
   open: (title: string) => `查看任务 ${title}`,
+  stop: (title: string) => `停下任务 ${title}`,
   phase: {
     waiting: '排队中',
     running: '进行中',

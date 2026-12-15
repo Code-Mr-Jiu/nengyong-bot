@@ -15,6 +15,8 @@ export const chat: Strings['chat'] = {
     taskFailed: (title) => `${title} · Failed`,
     tableRows: (rows) => `Table · ${plural(rows, 'row')}`,
     taskModel: (model) => `Task model · ${model}`,
+    readingConclusion: 'Reading the full result…',
+    retryConclusion: 'Try again',
     ranOnFallback: (model) => ` · ${model} unreachable, used the main model`,
     askedBy: (from) => `Asked by ${from}`,
     sentFrom: (name) => `Sent from ${name}`,

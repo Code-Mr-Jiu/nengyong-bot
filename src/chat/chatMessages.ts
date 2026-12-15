@@ -28,6 +28,7 @@ export type Message =
       taskId: string
       text: string
       result: string
+      resultSeq?: number // the chat entry to open for a full conclusion when result is only a preview
       time: string
       model?: string
       isRoutine?: boolean
@@ -53,7 +54,7 @@ export interface AskOutcome {
 
 /** What the chat view renders for one bot: its transcript (or a greeting), the reply being streamed, queued messages, the last error. */
 export function chatMessages(
-  thread: Pick<Thread, 'entries' | 'isStreaming' | 'queued' | 'error'>,
+  thread: Pick<Thread, 'entries' | 'isStreaming' | 'queued' | 'taskNotice' | 'error'>,
   bot: Bot,
   bots: Bot[],
   now = Date.now(),
@@ -69,7 +70,7 @@ export function chatMessages(
         ...thread.queued.map((text): Message => ({ kind: 'queued', text })),
         {
           kind: 'note',
-          text: strings().chat.messages.queued(bot.name),
+          text: thread.taskNotice ?? strings().chat.messages.queued(bot.name),
         },
       ]
     : []
@@ -107,12 +108,17 @@ function transcriptMessages(entries: Entry[], bot: Bot, bots: Bot[], now: number
         const words = strings().chat.messages
         const label = e.status === 'done' ? words.taskDone(e.title) : words.taskFailed(e.title)
         const text = e.fallbackFrom ? label + words.ranOnFallback(e.fallbackFrom) : label
+        // Old previews only had the model's read_history hint. Never follow refs from the text.
+        const hint = /… ?\p{Ps}[^…\n]*\p{Pe}$/u.exec(e.text)
+        const hasHint = hint && hint[0].includes('read_history') && hint[0].includes(`${e.taskId}#`)
+        const clipped = e.status === 'done' && (e.isClipped || hasHint)
         return [
           {
             kind: 'task-result',
             taskId: e.taskId,
             text,
-            result: e.text,
+            result: clipped && hasHint ? e.text.slice(0, hint.index + 1) : e.text,
+            resultSeq: clipped ? e.seq : undefined,
             time: timeLabel(e.at, now),
             model: e.model,
             isRoutine: e.isRoutine,

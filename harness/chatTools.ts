@@ -22,6 +22,7 @@ import { checkModel } from './modelTools'
 import { NewRoutine, patchRoutine, updateRoutines } from './routines'
 import type { ModelChoices } from './runModel'
 import type { Store } from './store'
+import type { TaskControl } from './taskControl'
 import type { TaskRunner } from './tasks'
 import { checkOwner } from './checkOwner'
 import { welcome } from './duty'
@@ -53,22 +54,22 @@ interface ChatContext {
   tasks: TaskRunner
   limits: Limits
   models: ModelChoices
-  target: ReturnType<typeof taskTarget>
+  control?: TaskControl
+  isCurrent: () => boolean
   delegated: Task[]
 }
 
 /** What a bot does in its chat: ask the user, memories, bots, routines, flows and tasks. */
-export function chatTools({ botId, store, emit, tasks, limits, models, target, delegated }: ChatContext) {
+export function chatTools({ botId, store, emit, tasks, limits, models, control, isCurrent, delegated }: ChatContext) {
   const { maxFacts, maxRoutines, maxFlows } = limits
   const bot = () => store.get().bots[botId]
+  const started: string[] = []
   function activeTask(taskId: string) {
     const task = store.task(taskId)
     if (!task || !isUnfinished(task) || (task.requestedBy !== botId && !delegated.some((other) => other.id === taskId)))
       throw new Error(strings().harness.noRunningTask(taskId))
     return task
   }
-  const isCurrentTarget = (task: Task) =>
-    target?.taskId === task.id && target.revision === (task.amendments?.length ?? 0) && task.requestedBy === botId
   const confirmation = (task: Task) => ({
     confirm: true,
     taskId: task.id,
@@ -289,8 +290,12 @@ export function chatTools({ botId, store, emit, tasks, limits, models, target, d
         if (flowId) checkFlow(store, botId, flowId)
         if (miniAppId) miniAppOf(store, botId, miniAppId)
         if (model) await checkModel(models, model)
+        if (!isCurrent() || started.some((id) => store.task(id)?.status === 'stopped'))
+          throw new Error('用户已叫停或有新消息。未创建任务，请结束这一轮，等读到新要求再决定。')
+        if (control) throw new Error('这一轮用户要更正或停下任务，不要另开任务。')
         const source = { kind: 'chat' } as const
         const task = tasks.start({ botId: runAs, requestedBy: botId, source, title, brief, flowId, miniAppId, model })
+        started.push(task.id)
         return { taskId: task.id, status: task.status }
       },
     }),
@@ -299,33 +304,30 @@ export function chatTools({ botId, store, emit, tasks, limits, models, target, d
         '用户明确修改某项进行中或排队中的任务时，用任务 id 和用户本轮的原话更新它。只作用于这一个任务，已开始的工具不会中断。',
       inputSchema: z.object({ taskId: z.string(), text: TaskAmendment.shape.text }),
       execute: async ({ taskId, text }) => {
+        if (control?.kind === 'restrict' && control.taskId === taskId && control.text === text)
+          return { taskId, note: '系统收到消息时已经记录这条要求，请核对任务状态，不要重复发送。' }
         const task = activeTask(taskId)
         const revision = task.amendments?.length ?? 0
-        if (!isCurrentTarget(task) || target?.text !== text) return { ...confirmation(task), text, revision }
+        if (
+          control?.kind !== 'amend' ||
+          control.taskId !== taskId ||
+          control.revision !== revision ||
+          control.text !== text ||
+          !isCurrent()
+        )
+          return { ...confirmation(task), text, revision }
         tasks.amend(task.botId, taskId, text, revision)
         return { taskId, note: '要求已记录，任务将在下一步读取。不能保证正在运行的工具会立刻改变。' }
       },
     }),
     stop_task: tool({
       description:
-        '用户要停下任务时使用。自己开的任务直接停止，其他聊天开的任务请用户在卡片上确认。停下的任务不再交回结论。',
+        '用户要停下任务时使用。系统已直接处理的停令只返回状态，其他情况请用户在卡片上确认。停下的任务不再交回结论。',
       inputSchema: z.object({ taskId: z.string() }),
       execute: async ({ taskId }) => {
-        const task = activeTask(taskId)
-        if (!isCurrentTarget(task)) return confirmation(task)
-        tasks.stop(taskId)
-        return { stopped: taskId }
+        if (control?.kind === 'stop' && control.taskId === taskId) return { stopped: taskId }
+        return confirmation(activeTask(taskId))
       },
     }),
   }
-}
-
-export function taskTarget(store: Store, botId: string, text: string) {
-  const active = store
-    .unfinishedTasks()
-    .filter((task) => task.requestedBy === botId || task.botId === botId || botId === MAIN_BOT_ID)
-  const matching = active.length === 1 ? active : active.filter((task) => text.includes(task.title))
-  const [task] = matching
-  if (!task || matching.length !== 1 || task.requestedBy !== botId || !text.trim()) return
-  return { taskId: task.id, revision: task.amendments?.length ?? 0, text: text.trim() }
 }

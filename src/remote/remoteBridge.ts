@@ -106,6 +106,7 @@ export function createRemoteBridge(): { bridge: AppBridge; connection: Connectio
     deleteMiniApp: (botId, miniAppId) => call('deleteMiniApp', [botId, miniAppId]),
     miniAppHtml: (botId, miniAppId, version) => call('miniAppHtml', [botId, miniAppId, version]),
     history: (botId) => call('history', [botId]),
+    taskConclusion: (botId, resultSeq) => call('taskConclusion', [botId, resultSeq]),
     searchChats: desktopOnly,
     deleteMessages: (botId, seqs) => call('deleteMessages', [botId, seqs]),
     previews: () => call('previews', []),

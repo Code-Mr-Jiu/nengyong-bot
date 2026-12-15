@@ -56,6 +56,7 @@ function renderLive(patch: Partial<TaskView> = {}, process?: TaskProcess, earlie
         value={{
           taskOf: (_botId, taskId) => tasks.find((candidate) => candidate.id === taskId),
           processOf: (_botId, taskId) => (taskId === task.id ? process : undefined),
+          taskConclusion: vi.fn(),
           mainModel: 'deepseek-flash',
           runningLimit: 3,
           stop,

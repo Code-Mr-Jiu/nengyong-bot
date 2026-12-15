@@ -216,6 +216,7 @@ export function useHarness(bridge: AppBridge, options: Options) {
         return thread.panel.tasks.find((task) => task.id === taskId) ?? thread.pastTasks[taskId]
       },
       processOf: (botId, taskId) => threads[botId]?.processes[taskId],
+      taskConclusion: bridge.taskConclusion,
       mainModel: (threads[options.activeId] ?? EMPTY_THREAD).panel.models.main,
       runningLimit: limits.runningTasks,
       stop: stopTask,

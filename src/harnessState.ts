@@ -15,6 +15,7 @@ export interface Thread {
   deletionCount?: number
   isStreaming: boolean // a reply is being streamed right now; its text is in StreamedReplies, so a token renders only its bubble
   queued: string[] // sent while a turn runs; the next turn reads them
+  taskNotice?: string
   answering: number[] // quoted seqs sent from this device but not yet recorded in the chat
   error?: string
   progress?: Progress // set while a turn is running
@@ -118,7 +119,7 @@ export function harnessState(state: Threads, event: ThreadEvent): Threads {
     case 'streaming':
       return patch(state, event.botId, { isStreaming: event.text !== '' })
     case 'queued':
-      return patch(state, event.botId, { queued: event.texts })
+      return patch(state, event.botId, { queued: event.texts, taskNotice: event.taskNotice })
     case 'busy': {
       if (!event.busy) return patch(state, event.botId, { progress: undefined })
       return patch(state, event.botId, {

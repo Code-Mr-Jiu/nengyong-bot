@@ -284,6 +284,10 @@ export function createStore(file: string) {
     /** Entries `from`..`to` by seq (to the end by default), tool records included. */
     range: (transcriptId: string, from: number, to = Number.MAX_SAFE_INTEGER) =>
       parseRows(Entry, readRange.all(transcriptId, from, to)),
+    lastEntry(transcriptId: string): Entry | undefined {
+      const seq = Number(nextSeq.get(transcriptId)?.seq) - 1
+      return parseRows(Entry, readRange.all(transcriptId, seq, seq))[0]
+    },
     preview(transcriptId: string): Preview {
       const [entry] = parseRows(Entry, readLastReply.all(transcriptId))
       const at = readLastEntryAt.get(transcriptId)?.at

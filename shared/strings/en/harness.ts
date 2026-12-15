@@ -9,6 +9,9 @@ export const harness: Strings['harness'] = {
   botNotDismissed: 'Let the bot go from the sidebar before deleting it for good',
   chat: {
     attachment: '(attachment)',
+    stopRequested: (title) => `Sent a stop request to “${title}”. The chat reply is still queued.`,
+    updateRecorded: (title) =>
+      `New instructions saved for “${title}”. The task hasn't read them yet. The chat reply is still queued.`,
     traceTitle: 'Chat',
     quoteMissing: 'The message you are replying to is not in this chat',
     summaryFailed:
@@ -51,6 +54,7 @@ export const harness: Strings['harness'] = {
     notDelivered: 'The task ended before the new instructions reached it. Check what was done before continuing.',
     changed: 'This tool call was cancelled. Read the new instructions before continuing.',
     noConclusion: 'The task ended without writing a conclusion',
+    conclusionMissing: 'The full result is unavailable. The saved preview is shown below.',
     timedOut: 'Timed out: the task ran too long without finishing and was stopped',
     interrupted: 'The app quit while the task was running, so it was cut off before finishing',
     outOfSteps: (lastStatus) => `Out of steps before finishing${lastStatus ? `, stopped at “${lastStatus}”` : ''}`,

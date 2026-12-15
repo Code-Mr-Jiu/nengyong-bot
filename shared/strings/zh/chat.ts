@@ -11,6 +11,8 @@ export const chat = {
     taskFailed: (title: string) => `${title} · 失败`,
     tableRows: (rows: number) => `表格 · ${rows} 行`,
     taskModel: (model: string) => `任务模型 · ${model}`,
+    readingConclusion: '正在读取完整结论…',
+    retryConclusion: '重新读取',
     ranOnFallback: (model: string) => ` · ${model} 连不上，用了主模型`,
     askedBy: (from: string) => `来自 ${from} 的委托`,
     sentFrom: (name: string) => `从 ${name} 发出`,

@@ -19,6 +19,8 @@ export function toMessages(
         return []
       case 'user': {
         const notes = [
+          e.appliedToTask &&
+            `（系统已将这条停令或更正交给任务 [${e.appliedToTask}]，核对任务状态，不要重复执行或重开任务）`,
           e.quote && `（用户在回复 ${transcriptId}#${e.quote.seq} 这条消息，它的开头是：「${e.quote.text}」）`,
           e.miniApp &&
             (e.miniApp.isSentByApp
