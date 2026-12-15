@@ -2,6 +2,7 @@ export const chat = {
   messages: {
     greeting: (name: string) => `你好，我是${name}。告诉我你希望我负责什么，需要执行时我会先向你确认。`,
     queued: (name: string) => `${name} 正忙，这一轮做完后一起看`,
+    unsent: '排队时中断，这条消息未送达。需要的话请重新发送。',
     error: (reason: string) => `出错了：${reason}`,
     routineStarted: (name: string) => `例行任务「${name}」开始运行`,
     taskStarted: (title: string) => `开了任务「${title}」`,
@@ -56,6 +57,7 @@ export const chat = {
     waiting: '等你决定',
     picked: (answer: string) => `你选了「${answer}」`,
     replied: '你没选，直接回了',
+    replyTo: (question: string) => `回复「${question}」`,
     skillExpired: '这张安装卡过期了',
     ignored: '你忽略了这件',
     look: '看一看',

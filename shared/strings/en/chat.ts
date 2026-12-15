@@ -6,6 +6,7 @@ export const chat: Strings['chat'] = {
     greeting: (name) =>
       `Hi, I'm ${name}. Tell me what you'd like me to take care of; I'll check with you before I act.`,
     queued: (name) => `${name} is busy and will read these once this turn is done`,
+    unsent: 'The queue was interrupted. This message didn’t reach the bot. Send it again if needed.',
     error: (reason) => `Something went wrong: ${reason}`,
     routineStarted: (name) => `Routine “${name}” started`,
     taskStarted: (title) => `Started task “${title}”`,
@@ -60,6 +61,7 @@ export const chat: Strings['chat'] = {
     waiting: 'waiting on you',
     picked: (answer) => `You picked “${answer}”`,
     replied: 'You replied in your own words',
+    replyTo: (question) => `Reply to “${question}”`,
     skillExpired: 'This install card has expired',
     ignored: 'You ignored this one',
     look: 'Take a look',

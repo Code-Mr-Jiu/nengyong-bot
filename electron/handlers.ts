@@ -36,6 +36,7 @@ import {
   OnboardingChoices,
   type PanelData,
   type AppBridge,
+  TaskAmendment,
   type TasksAndRoutines,
 } from '../shared/bridge'
 import { dutyOf } from '../shared/duty'
@@ -222,6 +223,13 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
       }),
     stopReply: (botId, runId) => harness.stopReply(BotId.parse(botId), RunId.parse(runId)),
     stopTask: (botId, taskId) => harness.stopTask(BotId.parse(botId), TaskId.parse(taskId)),
+    amendTask: (botId, taskId, text, revision) =>
+      harness.amendTask(
+        BotId.parse(botId),
+        TaskId.parse(taskId),
+        TaskAmendment.shape.text.parse(text),
+        z.number().int().nonnegative().parse(revision),
+      ),
     taskProcess: (botId, taskId) => harness.taskProcess(BotId.parse(botId), TaskId.parse(taskId)),
     answerSkillOffer: (botId, offer, names) =>
       harness.answerSkillOffer(BotId.parse(botId), OfferId.parse(offer), SkillName.array().parse(names)),

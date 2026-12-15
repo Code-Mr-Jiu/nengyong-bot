@@ -54,8 +54,8 @@ it('shows a task result as a one-line note, before the reply that reports it', (
     { ...stamp(3, now), kind: 'bot' as const, text: '日报写好了' },
   ]
   expect(chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], now)).toEqual([
-    { kind: 'task-result', text: '日报 · 已完成', time: '今天 12:00' },
-    { kind: 'task-result', text: '周报 · 失败', time: '今天 12:00' },
+    { kind: 'task-result', taskId: 't1', text: '日报 · 已完成', result: '三件事', time: '今天 12:00' },
+    { kind: 'task-result', taskId: 't2', text: '周报 · 失败', result: '断网', time: '今天 12:00' },
     { kind: 'bot', text: '日报写好了', seq: 3, at: now },
   ])
 })
@@ -76,9 +76,27 @@ it('shows each task the bot started as a card where it started it, of the bot it
   ]
   const bots = [MAIN_BOT, secretary()]
   expect(chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, bots, now).slice(1)).toEqual([
-    { kind: 'task', botId: MAIN_BOT.id, taskId: 't1', text: '开了任务「日报」' },
-    { kind: 'task', botId: 'secretary', taskId: 't2', text: '开了任务「调研」，交给 秘书Bot' },
+    { kind: 'task', botId: MAIN_BOT.id, taskId: 't1', title: '日报', text: '开了任务「日报」' },
+    { kind: 'task', botId: 'secretary', taskId: 't2', title: '调研', text: '开了任务「调研」，交给 秘书Bot' },
     { kind: 'bot', text: '开了两个任务', seq: 4, at: now },
+  ])
+})
+
+it('shows the task for a stop or amendment only when the user must confirm it', () => {
+  const tool = { kind: 'tool' } as const
+  const task = { taskId: 't2', title: '查日程', botId: 'secretary' }
+  const output = { ...task, confirm: true }
+  const amendment = { text: '改查后天', revision: 1 }
+  const entries = [
+    { ...stamp(1, now), ...tool, name: 'stop_task', output },
+    { ...stamp(2, now), ...tool, name: 'amend_task', output: { ...output, ...amendment } },
+    { ...stamp(3, now), ...tool, name: 'stop_task', output: { ...output, confirm: false } },
+    { ...stamp(4, now), ...tool, name: 'amend_task', output },
+  ]
+  const messages = chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT, secretary()], now)
+  expect(messages.slice(1)).toEqual([
+    { ...task, kind: 'task', text: task.title, confirmation: { kind: 'stop' } },
+    { ...task, kind: 'task', text: task.title, confirmation: { kind: 'amend', ...amendment } },
   ])
 })
 
@@ -89,10 +107,12 @@ it('keeps the task model in the details and a fallback warning in the visible la
     { ...result, seq: 2, title: '巡检', model: 'deepseek-flash', fallbackFrom: 'kimi-k2' },
   ]
   expect(chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], now)).toEqual([
-    { kind: 'task-result', text: '日报 · 已完成', time: '今天 12:00', model: 'kimi-k2' },
+    { kind: 'task-result', taskId: 't1', text: '日报 · 已完成', result: '', time: '今天 12:00', model: 'kimi-k2' },
     {
       kind: 'task-result',
+      taskId: 't1',
       text: '巡检 · 已完成 · kimi-k2 连不上，用了主模型',
+      result: '',
       time: '今天 12:00',
       model: 'deepseek-flash',
     },
@@ -196,7 +216,7 @@ it('shows each duty card once, as waiting, answered or replaced by a newer card 
   ])
 })
 
-it('shows a question as waiting until the user writes, then the answer they picked or that they ignored it', () => {
+it('keeps a question open on unrelated messages and shows a direct answer or dismissal', () => {
   const question = {
     ...stamp(1, now),
     kind: 'tool' as const,
@@ -214,10 +234,11 @@ it('shows a question as waiting until the user writes, then the answer they pick
   expect(messagesOf([question, picked])).toEqual([
     { kind: 'ask', seq: 1, ask, outcome: { text: '你选了「补」', isYes: true } },
   ])
-  const typed = { ...stamp(2, now), kind: 'user' as const, text: '先等等' }
-  expect(messagesOf([question, typed])).toEqual([
+  expect(messagesOf([question, { ...picked, text: '先等等' }])).toEqual([
     { kind: 'ask', seq: 1, ask, outcome: { text: '你没选，直接回了', isYes: true } },
   ])
+  const typed = { ...stamp(2, now), kind: 'user' as const, text: '明天几点开会？' }
+  expect(messagesOf([question, typed])).toEqual([{ kind: 'ask', seq: 1, ask, outcome: null }])
   const ignored = { ...stamp(2, now), kind: 'ask-ignored' as const, ask: 1 }
   expect(messagesOf([question, ignored])).toEqual([
     { kind: 'ask', seq: 1, ask, outcome: { text: '你忽略了这件', isYes: false } },

@@ -7,6 +7,7 @@ import type { MiniApp } from '../../shared/miniApp'
 import type { Run } from '../miniApp/miniAppRuns'
 import type { TaskRef } from '../NavigationContext'
 import { TaskLive } from '../task/TaskLive'
+import { useTasks } from '../TasksContext'
 import { MiniAppsTab } from '../miniApp/MiniAppsTab'
 import type { IconName } from '../ui/Icon'
 import { Segmented } from '../ui/Segmented'
@@ -103,7 +104,8 @@ export function BotPanel({
     }
   }
 
-  const live = task?.botId === bot.id ? panel.tasks.find((candidate) => candidate.id === task.taskId) : undefined
+  const { taskOf } = useTasks()
+  const live = task?.botId === bot.id ? taskOf(bot.id, task.taskId) : undefined
   if (live)
     return (
       <aside aria-label={strings().bot.panel.details} className="h-full bg-canvas">

@@ -5,6 +5,10 @@ import { plainText } from '../../shared/plainText'
 import { Icon } from '../ui/Icon'
 import { MiniAppCard } from '../miniApp/MiniAppCard'
 import { useNavigation } from '../NavigationContext'
+import { isUnfinished } from '../../shared/bridge'
+import { AmendTaskButton } from '../task/AmendTaskButton'
+import { timeLabel } from '../timeLabel'
+import { amendmentStatus } from '../taskPhase'
 import { TaskRow } from '../task/TaskRow'
 import { useTasks } from '../TasksContext'
 import { ENTER } from '../ui/motion'
@@ -103,7 +107,7 @@ function MessageItem({
     case 'task-result':
       return (
         <motion.div {...enter} className="mt-4 max-w-[560px] text-sm text-soft first:mt-0">
-          <TaskResult message={message} />
+          <TaskResult key={message.taskId} message={message} />
         </motion.div>
       )
     case 'from-bot':
@@ -203,7 +207,12 @@ function MessageItem({
     case 'ask':
       return (
         <motion.div {...enter} className="my-1 max-w-[min(600px,80%)] self-start">
-          <AskLine ask={message.ask} outcome={message.outcome} onOpen={() => onOpenAsk(message.seq)} />
+          <AskLine
+            ask={message.ask}
+            outcome={message.outcome}
+            onOpen={() => onOpenAsk(message.seq)}
+            onReply={selection ? undefined : (text) => onQuote(message.seq, text)}
+          />
         </motion.div>
       )
     default:
@@ -216,7 +225,7 @@ function TaskResult({ message }: { message: Extract<Message, { kind: 'task-resul
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 wrap-anywhere">
-        {message.model ? (
+        {message.model || message.result ? (
           <button
             type="button"
             aria-expanded={isOpen}
@@ -233,6 +242,11 @@ function TaskResult({ message }: { message: Extract<Message, { kind: 'task-resul
         )}
         <time className="text-xs whitespace-nowrap text-muted tabular-nums">{message.time}</time>
       </div>
+      {isOpen && message.result && (
+        <div className="mt-2 max-h-80 overflow-y-auto rounded-lg bg-surface px-3 py-2 text-ink shadow-ring">
+          <Markdown text={message.result} />
+        </div>
+      )}
       {isOpen && message.model && (
         <div className="mt-1 text-xs wrap-anywhere">{strings().chat.messages.taskModel(message.model)}</div>
       )}
@@ -240,7 +254,6 @@ function TaskResult({ message }: { message: Extract<Message, { kind: 'task-resul
   )
 }
 
-/** A task this chat started: its card, live while it runs and opening its live view; its note once it is not known. */
 function StartedTask({
   message,
   enter,
@@ -248,18 +261,74 @@ function StartedTask({
   message: Extract<Message, { kind: 'task' }>
   enter: typeof ENTER | { initial: false }
 }) {
-  const task = useTasks()
-    .tasksOf(message.botId)
-    .find((candidate) => candidate.id === message.taskId)
+  const { taskOf, stop } = useTasks()
+  const task = taskOf(message.botId, message.taskId)
+  const change = message.confirmation
+  const sent = change?.kind === 'amend' ? task?.amendments?.[change.revision] : undefined
+  const words = strings().task.amendments
+  const { openTask } = useNavigation()
+  const { bots } = useMentions()
+  const name = (botId: string) => bots.find((bot) => bot.id === botId)?.name ?? botId
+  if (!bots.some((bot) => bot.id === message.botId))
+    return (
+      <motion.div {...enter} className="my-4 self-center text-xs text-muted">
+        {message.text}
+      </motion.div>
+    )
   if (!task)
     return (
-      <motion.div {...enter} className="my-4 max-w-[min(600px,62%)] self-center text-xs text-muted">
-        {message.text}
+      <motion.div {...enter} className="my-2 max-w-[min(420px,80%)] self-start">
+        <button
+          type="button"
+          aria-label={strings().task.open(message.title)}
+          onClick={() => openTask({ botId: message.botId, taskId: message.taskId })}
+          className="inline-flex max-w-full items-center gap-2 rounded-lg bg-surface px-3 py-2 text-sm text-soft shadow-ring"
+        >
+          <span className="truncate">{message.text}</span>
+          <Icon name="chevron" size={13} />
+        </button>
       </motion.div>
     )
   return (
     <motion.div {...enter} className="my-2 w-[min(420px,80%)] self-start rounded-xl bg-surface p-1.5 shadow-ring">
+      {change && (
+        <p className="px-2.5 pt-1 text-xs text-muted wrap-anywhere">
+          {words.parties(name(task.requestedBy ?? message.botId), name(message.botId), timeLabel(task.createdAt))}
+        </p>
+      )}
       <TaskRow botId={message.botId} task={task} />
+      {isUnfinished(task) && change?.kind === 'stop' && (
+        <div className="flex items-center justify-between gap-2 border-t border-line px-2.5 pt-2 pb-1">
+          <span className="text-sm text-muted">{words.stopHint}</span>
+          <button
+            type="button"
+            onClick={() => stop(message.botId, task.id)}
+            className="h-8 shrink-0 rounded-md bg-danger px-3.5 text-sm text-white"
+          >
+            {words.stop}
+          </button>
+        </div>
+      )}
+      {change?.kind === 'amend' && sent && (
+        <p role="status" className="px-2.5 pb-1 text-xs text-muted">
+          {sent.text === change.text ? amendmentStatus(task, sent.isDelivered) : words.replaced}
+        </p>
+      )}
+      {isUnfinished(task) && change?.kind === 'amend' && (task.amendments?.length ?? 0) === change.revision && (
+        <div className="space-y-2 border-t border-line px-2.5 pt-2 pb-1">
+          <p className="max-h-36 overflow-y-auto text-md whitespace-pre-wrap wrap-anywhere">{change.text}</p>
+          <p className="text-xs text-muted">{words.hint}</p>
+          <div className="flex items-center justify-end gap-2">
+            <AmendTaskButton
+              botId={message.botId}
+              taskId={task.id}
+              text={change.text}
+              revision={change.revision}
+              label={words.confirm}
+            />
+          </div>
+        </div>
+      )}
     </motion.div>
   )
 }

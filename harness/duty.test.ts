@@ -142,6 +142,7 @@ it('refuses a card answered already', () => {
 it('refuses a card made before another version was agreed in another chat', () => {
   const fromWriter = propose(offerDuty(store, 'writer', plan(), [], false))
   agree(propose(offerDuty(store, 'writer', plan(), [], false), 'chief'), false, 'chief')
+  expect(store.decisionCount('writer')).toBe(0)
   expect(() => agree(fromWriter)).toThrow('作废')
 })
 

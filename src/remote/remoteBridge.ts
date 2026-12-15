@@ -125,6 +125,7 @@ export function createRemoteBridge(): { bridge: AppBridge; connection: Connectio
     libraryVersions: desktopOnly,
     stopReply: (botId, runId) => call('stopReply', [botId, runId]),
     stopTask: (botId, taskId) => call('stopTask', [botId, taskId]),
+    amendTask: desktopOnly,
     taskProcess: (botId, taskId) => call('taskProcess', [botId, taskId]),
     ignoreAsk: (botId, seq, isIgnored) => call('ignoreAsk', [botId, seq, isIgnored]),
     // installing, removing and the Finder belong to the computer; a device only looks at a skill's files

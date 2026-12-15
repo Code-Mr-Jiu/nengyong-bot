@@ -1,5 +1,6 @@
 import type { ModelMessage } from 'ai'
 import type { Entry } from '../shared/bridge'
+import { taskCardOf } from '../shared/taskCard'
 import { withAttachments } from './attachments'
 import { clip } from './textWindow'
 import type { HarnessState } from './types'
@@ -14,6 +15,8 @@ export function toMessages(
 ): ModelMessage[] {
   return entries.flatMap((e): ModelMessage[] => {
     switch (e.kind) {
+      case 'unsent':
+        return []
       case 'user': {
         const notes = [
           e.quote && `（用户在回复 ${transcriptId}#${e.quote.seq} 这条消息，它的开头是：「${e.quote.text}」）`,
@@ -65,6 +68,7 @@ export function toMessages(
 
 /** An entry as plain text, for transcripts the model reads as text: a message's own, or a one-line note of a record. */
 export function entryText(entry: Entry): string {
+  if (entry.kind === 'unsent') return '一条排队消息未送达。'
   if ('text' in entry) return entry.text
   switch (entry.kind) {
     case 'tool':
@@ -88,6 +92,9 @@ const shorten = (text: string) => (text.length > NOTE_FIELD_CHARS ? `${clip(text
 /** A tool record as one line for the model: what was called and how it went, without the output itself. */
 function toolNote(entry: Extract<Entry, { kind: 'tool' }>): string {
   const args = shorten(JSON.stringify(entry.input ?? {}))
+  const card = taskCardOf(entry)
+  if (card && card.name !== 'start_task')
+    return `调用 ${entry.name}（参数 ${args}）时只展示确认卡，未直接执行；以任务最新状态为准。`
   const { output } = entry
   if (typeof output === 'object' && output !== null && 'error' in output)
     return `调用 ${entry.name} 失败（参数 ${args}）：${shorten(String(output.error))}`
@@ -119,6 +126,8 @@ const fileEditNote = (file: string) =>
 /** Who wrote an entry, for transcripts the model reads as plain text (summaries, search results). */
 export function speaker(entry: Entry, state: HarnessState, botName: string): string {
   switch (entry.kind) {
+    case 'unsent':
+      return '系统'
     case 'user':
     case 'skill-answer':
     case 'duty-answer':

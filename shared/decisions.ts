@@ -50,12 +50,22 @@ export interface Decision {
   ask: Ask
 }
 
-/**
- * The asks of one chat still waiting on the user, oldest first: a duty card not answered and not followed by another
- * for the same bot, an install card not answered and still young enough to install, a question the user has neither
- * replied to nor written anything after that replies to nothing else. An ask the user ignored waits no more. Entries may
- * come in any order.
- */
+/** A typed option settles one question, recorded as the same quote as clicking it. */
+export function questionForAnswer(pending: Decision[], text: string): number | null {
+  const answer = text.trim()
+  const matches = pending.filter(({ ask }) => ask.kind === 'question' && ask.question.answers.includes(answer))
+  return matches.length === 1 ? matches[0].seq : null
+}
+
+/** A duty can be agreed from its own chat or the main bot's. */
+export function checkDutyVersion(entry: Entry, versionOf: (botId: string) => number | undefined): Entry {
+  if (entry.kind !== 'tool' || entry.name !== 'propose_duty' || entry.isOutdated) return entry
+  const offer = DutyOffer.safeParse(entry.output).data
+  if (!offer || (versionOf(offer.botId) ?? 0) <= offer.baseVersion) return entry
+  return { ...entry, isOutdated: true }
+}
+
+/** The asks of one chat still waiting on the user, oldest first. Entries may come in any order. */
 export function pendingDecisions(entries: Entry[], now: number): Decision[] {
   const { asks, status } = decisionsIn(entries, now)
   return asks.filter((decision) => status(decision) === 'pending').sort((a, b) => a.seq - b.seq)
@@ -73,7 +83,8 @@ function decisionsIn(entries: Entry[], now: number) {
   const replied = new Set<number>()
   const latestDutyCard = new Map<string, number>()
   const asks: Decision[] = []
-  let lastPlainSeq = 0
+  const outdated = new Set<number>()
+  let lastLegacyReply = 0
   for (const entry of entries) {
     switch (entry.kind) {
       case 'duty-answer':
@@ -85,13 +96,14 @@ function decisionsIn(entries: Entry[], now: number) {
         break
       case 'user':
         if (entry.quote) replied.add(entry.quote.seq)
-        else lastPlainSeq = Math.max(lastPlainSeq, entry.seq)
+        else if (entry.isLegacyReply) lastLegacyReply = Math.max(lastLegacyReply, entry.seq)
         break
       case 'tool': {
         const ask = askOf(entry)
         if (!ask) break
         asks.push({ seq: entry.seq, at: entry.at, ask })
         if (ask.kind === 'duty') {
+          if (entry.isOutdated) outdated.add(entry.seq)
           const { botId } = ask.offer
           latestDutyCard.set(botId, Math.max(latestDutyCard.get(botId) ?? 0, entry.seq))
         }
@@ -105,11 +117,12 @@ function decisionsIn(entries: Entry[], now: number) {
     if (ask.kind !== 'question' && answered.has(ask.offer.offer)) return 'answered'
     switch (ask.kind) {
       case 'duty':
+        if (outdated.has(seq)) return 'outdated'
         return latestDutyCard.get(ask.offer.botId) === seq ? 'pending' : 'replaced'
       case 'skill':
         return isSkillOfferFresh(at, now) ? 'pending' : 'expired'
       case 'question':
-        return seq > lastPlainSeq && !replied.has(seq) ? 'pending' : 'answered'
+        return seq > lastLegacyReply && !replied.has(seq) ? 'pending' : 'answered'
       default:
         return ask satisfies never
     }

@@ -1,6 +1,7 @@
 import { MAIN_BOT_ID, secretary } from '../../shared/bot'
 import {
   type Entry,
+  isUnfinished,
   type HarnessEvent,
   type PanelData,
   type Quote,
@@ -36,7 +37,7 @@ import { DEMO_PROCESSES } from './demoProcesses'
 import { demoSearchChats } from './demoSearch'
 import { DEMO_SKILL_FILES, demoOffer, demoSkills, demoUpload } from './demoSkills'
 import { demoUsage } from './demoUsage'
-import { pendingDecisions, quotedText } from '../../shared/decisions'
+import { pendingDecisions, questionForAnswer, quotedText } from '../../shared/decisions'
 import { type DutyOffer, dutyOf } from '../../shared/duty'
 import { TIMEZONE } from '../../shared/timezone'
 import { strings } from '../../shared/strings'
@@ -217,7 +218,9 @@ export function createDemoBridge(): AppBridge {
         attachmentUrls.set(path, URL.createObjectURL(new Blob([new Uint8Array(file.data)])))
         return path
       })
-      const quoted = transcripts.get(botId)?.find((entry) => entry.seq === quoteSeq)
+      const entries = transcripts.get(botId) ?? []
+      const target = quoteSeq ?? (files.length ? null : questionForAnswer(pendingDecisions(entries, Date.now()), text))
+      const quoted = entries.find((entry) => entry.seq === target)
       const quoteText = quoted && quotedText(quoted)
       const quote = quoted && quoteText !== undefined ? { seq: quoted.seq, text: quoteText } : undefined
       const miniApp = miniAppId === null ? undefined : sentFrom(botId, miniAppId, false)
@@ -370,6 +373,17 @@ export function createDemoBridge(): AppBridge {
     async stopReply(_botId, runId) {
       stopped.add(runId)
     },
+    async amendTask(botId, taskId, text, revision) {
+      const panel = panels.get(botId) ?? EMPTY_PANEL
+      const task = panel.tasks.find((item) => item.id === taskId)
+      if (!task || !isUnfinished(task)) throw new Error(strings().harness.noRunningTask(taskId))
+      const previous = task.amendments ?? []
+      if (previous.length !== revision) throw new Error(strings().harness.tasks.revisionChanged)
+      const amendments = [...previous, { text, isDelivered: true }]
+      const tasks = panel.tasks.map((item) => (item.id === taskId ? { ...item, amendments } : item))
+      panels.set(botId, { ...panel, tasks })
+      emit({ kind: 'tasks', botId, tasks })
+    },
     async stopTask(botId, taskId) {
       const panel = panels.get(botId) ?? EMPTY_PANEL
       const tasks = panel.tasks.map(
@@ -386,7 +400,10 @@ export function createDemoBridge(): AppBridge {
       processes.set(taskId, { ...process, steps })
       emit({ kind: 'task-process', botId, process: { ...process, steps } })
     },
-    taskProcess: async (_botId, taskId) => processes.get(taskId) ?? null,
+    async taskProcess(botId, taskId) {
+      const task = panels.get(botId)?.tasks.find((each) => each.id === taskId)
+      return task ? { task, process: processes.get(taskId) ?? null } : null
+    },
     getSidebar: async () => sidebar,
     needsOnboarding: async () => false, // main.tsx starts the demo's onboarding from the URL instead
     async saveSidebar(next) {

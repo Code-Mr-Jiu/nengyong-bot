@@ -37,6 +37,7 @@ const bridge: AppBridge = {
   libraryVersions: (botId, path) => ipcRenderer.invoke('app:libraryVersions', botId, path),
   stopReply: (botId, runId) => ipcRenderer.invoke('app:stopReply', botId, runId),
   stopTask: (botId, taskId) => ipcRenderer.invoke('app:stopTask', botId, taskId),
+  amendTask: (botId, taskId, text, revision) => ipcRenderer.invoke('app:amendTask', botId, taskId, text, revision),
   taskProcess: (botId, taskId) => ipcRenderer.invoke('app:taskProcess', botId, taskId),
   answerSkillOffer: (botId, offer, names) => ipcRenderer.invoke('app:answerSkillOffer', botId, offer, names),
   answerDutyOffer: (botId, offer, isAccepted, isReviewOn) =>

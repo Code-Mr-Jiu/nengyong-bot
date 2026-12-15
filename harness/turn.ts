@@ -1,4 +1,12 @@
-import { type FinishReason, type ModelMessage, stepCountIs, streamText, type TextStreamPart, type ToolSet } from 'ai'
+import {
+  type Experimental_Steering,
+  type FinishReason,
+  type ModelMessage,
+  stepCountIs,
+  streamText,
+  type TextStreamPart,
+  type ToolSet,
+} from 'ai'
 import { z } from 'zod'
 import type { Activity, Entry } from '../shared/bridge'
 import type { Trace } from '../shared/debug'
@@ -18,6 +26,7 @@ interface TurnOptions {
   system: string
   messages: ModelMessage[]
   tools: ToolSet
+  steering?: Experimental_Steering
   maxSteps: number
   silenceSeconds: number // the model sending nothing for this long ends the run with an error
   abortSignal?: AbortSignal // ends the run at once, tool calls under way included: a task stopped or timed out
@@ -85,6 +94,7 @@ export async function runTurn(options: TurnOptions): Promise<{ closing?: Paragra
       system: options.system,
       messages: options.messages,
       tools: options.tools,
+      experimental_steering: options.steering,
       stopWhen: stepCountIs(options.maxSteps),
       abortSignal: options.abortSignal ? AbortSignal.any([options.abortSignal, halt.signal]) : halt.signal,
       timeout: { firstChunkMs: silenceMs, chunkMs: silenceMs },
@@ -97,6 +107,9 @@ export async function runTurn(options: TurnOptions): Promise<{ closing?: Paragra
       if (next !== trace && part.type !== 'text-delta') options.onTrace(next)
       trace = next
       switch (part.type) {
+        case 'steering-message':
+          closing = undefined
+          break
         case 'start-step':
           requestId = undefined
           break

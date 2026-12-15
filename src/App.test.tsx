@@ -199,6 +199,7 @@ function fakeBridge(hasModel = true): AppBridge {
     libraryVersions: vi.fn(async () => []),
     stopReply: vi.fn(async () => {}),
     stopTask: vi.fn(async () => {}),
+    amendTask: vi.fn(async () => {}),
     taskProcess: vi.fn(async () => null),
     answerSkillOffer: vi.fn(async () => {}),
     answerDutyOffer: vi.fn(async () => {}),
@@ -731,6 +732,64 @@ describe('App on a scripted bridge', () => {
     await user.click(within(panel).getByRole('button', { name: '停下' }))
     await user.click(within(panel).getByRole('button', { name: '停下' }))
     expect(bridge.stopTask).toHaveBeenCalledWith('chief', 't1')
+  })
+
+  it('lets the user confirm a change or stop in the chat that found the delegated task', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    const task = {
+      ...failedTask(),
+      id: 't1',
+      title: '周报',
+      status: 'running',
+      endedAt: null,
+      requestedBy: 'chief',
+    } as const
+    const output = { confirm: true, taskId: task.id, title: task.title, botId: 'secretary' }
+    await emit({ kind: 'tasks', botId: 'secretary', tasks: [task] })
+    await emit({
+      kind: 'entry',
+      botId: 'chief',
+      entry: { ...stamp(1), kind: 'tool', name: 'amend_task', output: { ...output, text: '改成英文', revision: 0 } },
+    })
+    const list = within(screen.getByTestId('messages'))
+    expect(list.getByText('改成英文')).toBeInTheDocument()
+    expect(list.getByText(/发起.*秘书.*执行/)).toBeInTheDocument()
+    expect(bridge.amendTask).not.toHaveBeenCalled()
+    await user.click(list.getByRole('button', { name: '确认更正' }))
+    expect(bridge.amendTask).toHaveBeenCalledWith('secretary', task.id, '改成英文', 0)
+    await emit({
+      kind: 'tasks',
+      botId: 'secretary',
+      tasks: [{ ...task, amendments: [{ text: '改成英文', isDelivered: true }] }],
+    })
+    expect(list.queryByRole('button', { name: '确认更正' })).not.toBeInTheDocument()
+    expect(list.getByText('已送达任务')).toBeInTheDocument()
+    await emit({ kind: 'entry', botId: 'chief', entry: { ...stamp(2), kind: 'tool', name: 'stop_task', output } })
+    expect(bridge.stopTask).not.toHaveBeenCalled()
+    await user.click(list.getByRole('button', { name: '确认停下' }))
+    expect(bridge.stopTask).toHaveBeenCalledWith('secretary', task.id)
+  })
+
+  it('keeps the draft when another change arrives and when the task ends during editing', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await user.click(screen.getByRole('button', { name: '展开面板' }))
+    const task = { ...failedTask(), id: 't1', title: '周报', status: 'running', endedAt: null } as const
+    await emit({ kind: 'tasks', botId: 'chief', tasks: [task] })
+    const panel = within(screen.getByRole('complementary', { name: 'Bot 详情' }))
+    await user.click(panel.getByRole('button', { name: '查看任务 周报' }))
+    await user.click(panel.getByRole('button', { name: '改要求' }))
+    await user.type(panel.getByRole('textbox', { name: '新要求' }), '附上表格')
+    const updated = { ...task, amendments: [{ text: '只要摘要', isDelivered: true }] }
+    await emit({ kind: 'tasks', botId: 'chief', tasks: [updated] })
+    expect(panel.queryByRole('button', { name: '发送更正' })).not.toBeInTheDocument()
+    await user.click(panel.getByRole('button', { name: '已核对' }))
+    expect(panel.getByRole('button', { name: '发送更正' })).toBeEnabled()
+    await emit({ kind: 'tasks', botId: 'chief', tasks: [{ ...updated, status: 'done', endedAt: Date.now() }] })
+    expect(panel.getByRole('textbox', { name: '新要求' })).toHaveValue('附上表格')
+    expect(panel.queryByRole('button', { name: '发送更正' })).not.toBeInTheDocument()
+    expect(bridge.amendTask).not.toHaveBeenCalled()
   })
 
   it('reads what an earlier task did once the open one says it continues that task', async () => {
@@ -1533,6 +1592,51 @@ describe('the island at the top of the chat', () => {
     await user.click(screen.getByRole('button', { name: '打开' }))
     expect(screen.getByRole('textbox', { name: '跟 秘书Bot 说点什么' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '打开' })).not.toBeInTheDocument()
+  })
+
+  it('opens a task result restored without a model or a follow-up reply without rerunning it', async () => {
+    const result = { kind: 'task-result', taskId: 't1', title: '排班', status: 'done', text: '九点集合' } as const
+    bridge = { ...fakeBridge(), history: vi.fn(async () => [{ ...stamp(1), ...result }]) }
+    const user = userEvent.setup()
+    renderApp()
+    const button = await screen.findByRole('button', { name: '排班 · 已完成', expanded: false })
+    await user.click(button)
+    expect(screen.getByText('九点集合')).toBeInTheDocument()
+    await user.click(button)
+    expect(screen.queryByText('九点集合')).not.toBeInTheDocument()
+    expect(bridge.send).not.toHaveBeenCalled()
+  })
+
+  it('opens a delegated task from the original chat even when it has left the recent task list', async () => {
+    const task: TaskView = {
+      id: 't1',
+      title: '上季复盘',
+      status: 'done',
+      statusText: '',
+      createdAt: 100,
+      endedAt: 500,
+      requestedBy: 'chief',
+      isRoutine: false,
+    }
+    const tool = {
+      ...stamp(1),
+      kind: 'tool' as const,
+      name: 'start_task',
+      input: { botId: 'secretary', title: task.title },
+      output: { taskId: task.id },
+    }
+    bridge = {
+      ...fakeBridge(),
+      history: vi.fn(async (botId) => (botId === 'chief' ? [tool] : [])),
+      taskProcess: vi.fn(async () => ({ task, process: null })),
+    }
+    const user = userEvent.setup()
+    renderApp()
+    await user.click(await screen.findByRole('button', { name: '查看任务 上季复盘' }))
+    expect(bridge.taskProcess).toHaveBeenCalledWith('secretary', 't1')
+    expect(await screen.findByRole('heading', { name: task.title })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '近况' }))
+    expect(screen.queryByRole('button', { name: '查看任务 上季复盘' })).not.toBeInTheDocument()
   })
 
   it('announces a task of the open bot ending, with what following a flow earned', async () => {

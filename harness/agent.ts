@@ -3,15 +3,17 @@ import { generateText, type ModelMessage } from 'ai'
 import type { AttachmentFile } from '../shared/attachment'
 import type { BotModels, Entry, HarnessEvent, Quote } from '../shared/bridge'
 import { type Compaction, type ContextView, joinSections } from '../shared/debug'
-import { askOf, quotedText } from '../shared/decisions'
+import { MAIN_BOT_ID } from '../shared/bot'
+import { askOf, questionForAnswer, quotedText } from '../shared/decisions'
 import type { Limits } from '../shared/limits'
 import { currentLanguage, type Language } from '../shared/language'
 import { strings } from '../shared/strings'
 import { latestVersion } from '../shared/miniApp'
 import type { ModelChoice } from '../shared/modelServices'
 import { newId } from '../shared/newId'
+import { withTaskCard } from '../shared/taskCard'
 import { saveAttachments } from './attachments'
-import { chatTools } from './chatTools'
+import { chatTools, taskTarget } from './chatTools'
 import { describeContext, GUESSED_TOKENS_PER_CHAR, withMeasure } from './context'
 import { describeError, NoKeyError } from './describeError'
 import { answerDutyOffer, setReview } from './duty'
@@ -29,7 +31,7 @@ import { sessionHeaders } from './sessionHeaders'
 import type { Skills } from './skills'
 import { skillChatTools } from './skillTools'
 import type { Store } from './store'
-import { createTaskRunner, RECENT_TASKS } from './tasks'
+import { createTaskRunner, taskView } from './tasks'
 import { clip } from './textWindow'
 import { entryText, speaker, toMessages } from './transcriptText'
 import { streamingThrottle } from './streamingThrottle'
@@ -58,6 +60,8 @@ interface HarnessOptions {
 
 /** Inputs waiting for a bot's running turn to end (user messages, task results); the next turn reads them all at once. */
 interface Batch {
+  target: ReturnType<typeof taskTarget>
+  runId: string
   inputs: EntryInput[]
   turn: Promise<void>
   isShown: boolean // its user messages are on screen as queued; false when the turn starts right away
@@ -87,6 +91,10 @@ export function createHarness(options: HarnessOptions) {
   const replies = new Map<string, { runId: string; stop: AbortController }>() // per bot: the running turn, which the user can stop
   const track = (id: string, d: number) => inFlight.set(id, (inFlight.get(id) ?? 0) + d)
   const tasks = createTaskRunner({ ...options, emit, deliver })
+  for (const { botId, runId, inputs } of store.queuedBatches()) {
+    const unsent = inputs.map((input) => ({ ...withoutDeletedQuote(botId, input), kind: 'unsent' as const }))
+    store.appendTurn(botId, runId, unsent)
+  }
   const tokensPerChar = new Map<string, number>() // per bot, from the API's count of its last turn
   const lineOf = (entry: Entry, botName: string) => `${speaker(entry, store.get(), botName)}：${entryText(entry)}`
 
@@ -135,12 +143,17 @@ export function createHarness(options: HarnessOptions) {
   }
 
   /** What a chat turn of this bot sends the model, built from the store as it is now. */
-  function chatInput(botId: string) {
+  function chatInput(botId: string, target?: Batch['target']) {
     const state = store.get()
     const bot = state.bots[botId]
     const entries = store.range(botId, bot.summarizedUpTo + 1).map((entry) => withoutDeletedQuote(botId, entry))
     const current = limits()
-    const tasksOfBot = store.tasksRequestedBy(botId, RECENT_TASKS + current.endedTasksShown)
+    const active = store.unfinishedTasks()
+    const own = active.filter((task) => task.requestedBy === botId)
+    const tasksOfBot = store.tasksRequestedBy(botId, own.length + current.endedTasksShown)
+    const delegated = active.filter(
+      (task) => task.requestedBy !== botId && (task.botId === botId || botId === MAIN_BOT_ID),
+    )
     const main = modelName(getModel())
     const model = bot.model?.model ?? main
     const mcpConfigured = options.mcp.configured()
@@ -160,10 +173,10 @@ export function createHarness(options: HarnessOptions) {
     )
     const messages: ModelMessage[] = [
       ...toMessages(botId, entries, state, workspace),
-      { role: 'user', content: turnNote(tasksOfBot, current.endedTasksShown) },
+      { role: 'user', content: turnNote(tasksOfBot, current.endedTasksShown, new Date(), delegated) },
     ]
     const tools = {
-      ...chatTools({ botId, store, emit, tasks, limits: current, models: options.models }),
+      ...chatTools({ botId, store, emit, tasks, limits: current, models: options.models, target, delegated }),
       ...modelTools({ botId, store, emit, choices: options.models, onBotModels: showModels }),
       ...skillChatTools({ botId, store, skills: options.skills }),
       ...dutyTools({ botId, store, emit, isOkrOn: options.isOkrOn() }),
@@ -179,21 +192,25 @@ export function createHarness(options: HarnessOptions) {
   }
 
   /** One turn: record the inputs, let the model work with tools, and stream every paragraph it writes as its own message. */
-  async function run(botId: string, inputs: EntryInput[]) {
+  async function run(botId: string, { inputs, isShown, runId, target }: Batch) {
     const main = getModel()
     const brain = store.get().bots[botId]
     if (!brain) throw new Error(strings().harness.unknownBot(botId))
-    const record = main ? inputs : inputs.filter((input) => input.kind === 'task-result')
-    const read = record.map((input) => store.append(botId, withoutDeletedQuote(botId, input)))
+    const record = inputs.flatMap((input): EntryInput[] => {
+      const entry = withoutDeletedQuote(botId, input)
+      if (main || entry.kind === 'task-result') return [entry]
+      return isShown && entry.kind === 'user' ? [{ ...entry, kind: 'unsent' }] : []
+    })
+    const read = store.appendTurn(botId, runId, record)
+    if (isShown && queuedTexts(inputs).length) emit({ kind: 'queued', botId, texts: [] })
     for (const entry of read) emit({ kind: 'entry', botId, entry })
     if (!main) throw new NoKeyError()
-    const runId = newId('run')
     emit({ kind: 'busy', botId, busy: true, runId })
     const stop = new AbortController()
     replies.set(botId, { runId, stop })
     try {
       const compaction = await compact(botId, main, runId, stop.signal)
-      const { system, messages, tools, context } = chatInput(botId)
+      const { system, messages, tools, context } = chatInput(botId, target)
       let counted: ContextView = context
       emit({ kind: 'context', botId, context })
       const maxSteps = limits().chatSteps
@@ -210,7 +227,10 @@ export function createHarness(options: HarnessOptions) {
         silenceSeconds: limits().modelSilenceSeconds,
         stopSignal: stop.signal,
         onStreaming: streamingThrottle((text) => emit({ kind: 'streaming', botId, text })),
-        onEntry: (entry) => emit({ kind: 'entry', botId, entry }),
+        onEntry: (entry) => {
+          const visible = withTaskCard(entry)
+          if (visible) emit({ kind: 'entry', botId, entry: visible })
+        },
         onActivity: (activity) => emit({ kind: 'activity', botId, activity }),
         trace: {
           title: strings().harness.chat.traceTitle,
@@ -237,11 +257,15 @@ export function createHarness(options: HarnessOptions) {
   }
 
   /** Turns of the same bot run one after another; different bots run in parallel. Inputs are read when the turn starts. */
-  function enqueue(botId: string, inputs: () => EntryInput[]): Promise<void> {
+  function enqueue(botId: string): Promise<void> {
     track(botId, 1)
     const turn = (queues.get(botId) ?? Promise.resolve())
       .catch(() => undefined) // a failed turn has already reported its error; the next one runs regardless
-      .then(() => run(botId, inputs()))
+      .then(() => {
+        const batch = batches.get(botId)
+        batches.delete(botId)
+        if (batch) return run(botId, batch)
+      })
       .then(
         () => undefined,
         (error: unknown) => emit({ kind: 'error', botId, ...describeError(error) }),
@@ -251,37 +275,22 @@ export function createHarness(options: HarnessOptions) {
     return turn
   }
 
-  /**
-   * Inputs that arrive while a turn runs wait for the next turn, which reads them all at once: a burst gets one reply.
-   * They are recorded only when that turn starts; recorded earlier, they would land between the paragraphs of the
-   * running reply, and the model would take them as already answered.
-   */
-  function deliver(botId: string, input: EntryInput): Promise<void> {
+  function deliver(botId: string, input?: EntryInput): Promise<void> {
     const waiting = batches.get(botId)
-    const batch = waiting ? { ...waiting, inputs: [...waiting.inputs, input] } : openBatch(botId, [input])
-    batches.set(botId, batch)
-    if (batch.isShown && input.kind === 'user') emit({ kind: 'queued', botId, texts: queuedTexts(batch.inputs) })
-    return batch.turn
-  }
-
-  /** A turn that reads what is already recorded (the answer to an install card): the waiting turn, or a new one. */
-  function wake(botId: string): Promise<void> {
-    return (batches.get(botId) ?? openBatch(botId, [])).turn
-  }
-
-  /** The next turn of this bot, which later inputs join until it starts. */
-  function openBatch(botId: string, inputs: EntryInput[]): Batch {
-    const isShown = Boolean(inFlight.get(botId))
-    const turn = enqueue(botId, () => {
-      const batch = batches.get(botId)
-      batches.delete(botId)
-      const read = batch?.inputs ?? []
-      if (batch?.isShown && queuedTexts(read).length) emit({ kind: 'queued', botId, texts: [] })
-      return read
-    })
-    const batch = { inputs, turn, isShown }
-    batches.set(botId, batch)
-    return batch
+    const runId = waiting?.runId ?? newId('run')
+    const isShown = waiting?.isShown ?? Boolean(inFlight.get(botId))
+    const isQueued = isShown && input?.kind === 'user'
+    if (isQueued) store.queue(botId, runId, input)
+    const turn = waiting?.turn ?? enqueue(botId)
+    const previous = waiting?.inputs ?? []
+    const inputs = input ? [...previous, input] : previous
+    const target =
+      !waiting && input?.kind === 'user' && !input.quote && !input.miniApp?.isSentByApp && !input.attachments?.length
+        ? taskTarget(store, botId, input.text)
+        : undefined
+    batches.set(botId, { runId, inputs, turn, isShown, target })
+    if (isQueued) emit({ kind: 'queued', botId, texts: queuedTexts(inputs) })
+    return turn
   }
 
   /** How many entries a chat sends verbatim; past twice as many, the older ones are folded into the bot's summary. */
@@ -323,7 +332,8 @@ export function createHarness(options: HarnessOptions) {
       quoteSeq: number | null = null,
       miniAppId: string | null = null,
     ) {
-      const quote = quoteSeq === null ? undefined : quoteOf(botId, quoteSeq)
+      const target = quoteSeq ?? (files.length ? null : questionForAnswer(store.decisions(botId), text))
+      const quote = target === null ? undefined : quoteOf(botId, target)
       const miniApp = miniAppId === null ? undefined : miniAppRef(botId, miniAppId, false)
       const attachments = saveAttachments(workspace, files)
       return deliver(botId, {
@@ -377,7 +387,7 @@ export function createHarness(options: HarnessOptions) {
       const answered = options.skills.answer(botId, offer, names)
       const entry = store.append(botId, { kind: 'skill-answer', offer, ...answered })
       emit({ kind: 'entry', botId, entry })
-      void wake(botId)
+      void deliver(botId)
     },
     /** The user answered a duty card in this bot's chat: recorded at once, like an install card's answer, then the bot reads it. */
     answerDutyOffer(botId: string, offer: string, isAccepted: boolean, isReviewOn: boolean) {
@@ -386,7 +396,11 @@ export function createHarness(options: HarnessOptions) {
         answerDutyOffer(store, emit, botId, offer, isAccepted, options.isOkrOn() ? isReviewOn : undefined),
       )
       emit({ kind: 'entry', botId, entry })
-      void wake(botId)
+      if (entry.kind === 'duty-answer' && entry.isAccepted) {
+        const other = botId === MAIN_BOT_ID ? entry.botId : MAIN_BOT_ID
+        if (other !== botId) emit({ kind: 'decisions', botId: other, count: store.decisionCount(other) })
+      }
+      void deliver(botId)
     },
     setDutyReview: (botId: string, isOn: boolean) => setReview(store, emit, botId, isOn),
     deleteMessages(botId: string, seqs: number[]) {
@@ -417,13 +431,15 @@ export function createHarness(options: HarnessOptions) {
       const running = replies.get(botId)
       if (running?.runId === runId) running.stop.abort()
     },
+    amendTask: tasks.amend,
     stopTask(botId: string, taskId: string) {
       if (store.task(taskId)?.botId !== botId) throw new Error(strings().harness.noRunningTask(taskId))
       tasks.stop(taskId)
     },
     taskProcess(botId: string, taskId: string) {
-      if (store.task(taskId)?.botId !== botId) throw new Error(strings().harness.unknownTask(taskId))
-      return tasks.process(taskId)
+      const task = store.task(taskId)
+      if (task?.botId !== botId) throw new Error(strings().harness.unknownTask(taskId))
+      return { task: taskView(task), process: tasks.process(taskId) }
     },
   }
 }

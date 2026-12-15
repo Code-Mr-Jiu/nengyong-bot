@@ -134,7 +134,7 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
     <MotionConfig reducedMotion="user">
       <BotActivityContext value={activity.activities}>
         <NavigationContext value={navigation}>
-          <TasksContext value={harness.tasks}>
+          <TasksContext value={{ ...harness.tasks, amend: undefined }}>
             <SkillsContext value={{ reader: bridge }}>
               <div data-list={!bot || undefined} className="flex h-dvh flex-col overflow-hidden data-list:bg-side">
                 {status === 'offline' && <ConnectionBanner />}

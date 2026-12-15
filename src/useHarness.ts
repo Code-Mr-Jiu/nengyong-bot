@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import type { Bot, SectionByName } from '../shared/bot'
 import type { Trace } from '../shared/debug'
-import type { Entry, HarnessEvent, AppBridge, TaskView } from '../shared/bridge'
+import { type Entry, type HarnessEvent, type AppBridge, type TaskView, isUnfinished } from '../shared/bridge'
 import { BYTES_PER_MB, DEFAULT_LIMITS, type Limits, MESSAGE_MAX_CHARS } from '../shared/limits'
 import type { SidebarState } from '../shared/sidebar'
 import { EMPTY_THREAD, harnessState } from './harnessState'
@@ -186,7 +186,11 @@ export function useHarness(bridge: AppBridge, options: Options) {
     for (const taskId of new Set(taskIds)) {
       processReads.current.add(taskId)
       bridge.taskProcess(botId, taskId).then(
-        (process) => process && dispatch({ kind: 'task-process', botId, process }),
+        (view) => {
+          if (!view) return
+          if (view.process) dispatch({ kind: 'task-process', botId, process: view.process })
+          if (!isUnfinished(view.task)) dispatch({ kind: 'past-task', botId, task: view.task })
+        },
         (error) =>
           dispatch({ kind: 'error', botId, message: failureOf(strings().app.failures.readTaskProcess, error) }),
       )
@@ -201,19 +205,21 @@ export function useHarness(bridge: AppBridge, options: Options) {
       .filter((id) => !processReads.current.has(id))
 
   const stopTask = (botId: string, taskId: string) => {
-    bridge
-      .stopTask(botId, taskId)
-      .catch((error) => dispatch({ kind: 'error', botId, message: failureOf(strings().app.failures.stopTask, error) }))
+    bridge.stopTask(botId, taskId).catch((error) => reportFailure(strings().app.failures.stopTask, error))
   }
 
   return {
     thread: (botId: string) => threads[botId] ?? EMPTY_THREAD,
     tasks: {
-      tasksOf: (botId) => (threads[botId] ?? EMPTY_THREAD).panel.tasks,
+      taskOf: (botId, taskId) => {
+        const thread = threads[botId] ?? EMPTY_THREAD
+        return thread.panel.tasks.find((task) => task.id === taskId) ?? thread.pastTasks[taskId]
+      },
       processOf: (botId, taskId) => threads[botId]?.processes[taskId],
       mainModel: (threads[options.activeId] ?? EMPTY_THREAD).panel.models.main,
       runningLimit: limits.runningTasks,
       stop: stopTask,
+      amend: bridge.amendTask,
     } satisfies Tasks,
     streamedReplies,
     reportFailure,

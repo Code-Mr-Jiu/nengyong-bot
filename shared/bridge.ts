@@ -78,7 +78,8 @@ export interface AppBridge {
   revealSkill: (botId: string, name: string) => Promise<void> // shows its folder in Finder
   stopReply: (botId: string, runId: string) => Promise<void> // only while that turn still runs; what it wrote so far stays
   stopTask: (botId: string, taskId: string) => Promise<void> // only a task this bot runs
-  taskProcess: (botId: string, taskId: string) => Promise<TaskProcess | null> // what it has done so far; null before its first step
+  amendTask: (botId: string, taskId: string, text: string, revision: number) => Promise<void>
+  taskProcess: (botId: string, taskId: string) => Promise<{ task: TaskView; process: TaskProcess | null } | null>
   getSidebar: () => Promise<SidebarState | null> // null until the first save
   needsOnboarding: () => Promise<boolean> // the onboarding has not run yet: it comes first, even over saved data
   saveSidebar: (sidebar: SidebarState) => Promise<NewBot[]> // returns bots the harness created that the sidebar has not shown yet
@@ -152,17 +153,23 @@ export const TaskResult = z.object({
 })
 export type TaskResult = z.infer<typeof TaskResult>
 
+export const UserInput = z.object({
+  kind: z.literal('user'),
+  text: z.string(),
+  attachments: z.array(z.string()).optional(), // library paths
+  quote: Quote.optional(),
+  // the mini app of this bot that was open when the user wrote it, or that sent it for them (newbot.ask)
+  miniApp: z.object({ id: z.string(), name: z.string(), version: z.number(), isSentByApp: z.boolean() }).optional(),
+})
+export type UserInput = z.infer<typeof UserInput>
+
 /** One record of a transcript: a bot's chat or a task's run. Append-only. */
 export const Entry = z.discriminatedUnion('kind', [
-  z.object({
+  UserInput.extend({
     ...stamp,
-    kind: z.literal('user'),
-    text: z.string(),
-    attachments: z.array(z.string()).optional(), // library paths
-    quote: Quote.optional(),
-    // the mini app of this bot that was open when the user wrote it, or that sent it for them (newbot.ask)
-    miniApp: z.object({ id: z.string(), name: z.string(), version: z.number(), isSentByApp: z.boolean() }).optional(),
+    isLegacyReply: z.literal(true).optional(), // an unquoted message from when typing cleared earlier questions
   }),
+  UserInput.extend({ ...stamp, kind: z.literal('unsent') }),
   // a message the user sees; suggestions: things to try, under the onboarding's greeting, each fills the message box;
   // model: what wrote it, absent on replies from before it was recorded; requestId: the model API's id for the call that
   // wrote it, when the API gave one
@@ -203,6 +210,7 @@ export const Entry = z.discriminatedUnion('kind', [
     ...stamp,
     kind: z.literal('tool'),
     name: z.string(),
+    isOutdated: z.literal(true).optional(), // duty card from before the user agreed to a newer duty, even in another chat
     input: z.unknown().optional(),
     output: z.unknown().optional(),
   }), // audit trail, not shown
@@ -297,6 +305,12 @@ export interface LibraryVersion {
   content: string
 }
 
+export const TASK_AMENDMENT_MAX_CHARS = 4000
+export const TaskAmendment = z.object({
+  text: z.string().trim().min(1).max(TASK_AMENDMENT_MAX_CHARS),
+  isDelivered: z.boolean(),
+})
+
 export interface TaskView {
   id: string
   title: string
@@ -315,6 +329,7 @@ export interface TaskView {
   miniAppId?: string // the mini app of its bot it changes
   model?: string // what it is set to run on; undefined: the main model
   failureReason?: string // why it failed, when it did
+  amendments?: z.infer<typeof TaskAmendment>[]
 }
 
 /** The models a bot works with, for its panel: shown there, changed only by asking the bot in its chat. */

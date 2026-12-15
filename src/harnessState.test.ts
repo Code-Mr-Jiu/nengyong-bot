@@ -3,6 +3,7 @@ import type { Entry } from '../shared/bridge'
 import type { Trace } from '../shared/debug'
 import { harnessState, type ThreadEvent, type Threads } from './harnessState'
 import { dutyOf } from '../shared/duty'
+import { pendingDecisions } from '../shared/decisions'
 
 const user = (seq: number, text: string): Entry => ({ seq, at: seq, kind: 'user', text })
 const reply = (seq: number, text: string): Entry => ({ seq, at: seq, kind: 'bot', text })
@@ -446,4 +447,31 @@ it('drops the record of an ignored ask once the user takes the ignore back', () 
     { kind: 'unignored', botId: 'chief', seq: 1 },
   ])
   expect(state.chief.entries.map((entry) => entry.seq)).toEqual([1, 3])
+})
+
+it('retires outdated duty cards in both chats even if a chat was loading when the duty changed', () => {
+  const card = (botId: string, seq: number, baseVersion = 0): Entry => ({
+    kind: 'tool',
+    seq,
+    at: seq,
+    name: 'propose_duty',
+    output: { botId, offer: `offer${seq}`, baseVersion, plan: dutyOf('整理日程'), changes: [], isReviewOn: false },
+  })
+  const changed: ThreadEvent = { kind: 'duty', botId: 'secretary', duty: { ...dutyOf('整理日程'), version: 1 } }
+  const state = run([
+    { kind: 'entry', botId: 'chief', entry: card('secretary', 1) },
+    { kind: 'entry', botId: 'chief', entry: card('chief', 2) },
+    { kind: 'entry', botId: 'secretary', entry: card('secretary', 1) },
+  ])
+  expect(pendingDecisions(state.chief.entries, 5)).toHaveLength(2)
+  const updated = run([changed], state)
+  expect(pendingDecisions(updated.chief.entries, 5).map(({ seq }) => seq)).toEqual([2])
+  expect(pendingDecisions(updated.secretary.entries, 5)).toEqual([])
+  const late = run([
+    changed,
+    { kind: 'loaded', botId: 'chief', entries: state.chief.entries, panel: state.chief.panel },
+  ])
+  expect(pendingDecisions(late.chief.entries, 5).map(({ seq }) => seq)).toEqual([2])
+  const next = run([{ kind: 'entry', botId: 'secretary', entry: card('secretary', 2, 1) }], updated)
+  expect(pendingDecisions(next.secretary.entries, 5).map(({ seq }) => seq)).toEqual([2])
 })

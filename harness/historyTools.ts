@@ -24,7 +24,7 @@ export function historyTools(store: Store, { searchPreviewChars, readWindowChars
   return {
     search_history: tool({
       description:
-        '在所有 Bot 的历史对话里按关键词搜索（不区分大小写，空格分开的几个词都要出现），返回最近的匹配。每条带 ref，要看当时的上下文用 read_history 打开。',
+        '在所有 Bot 的历史对话里按关键词搜索（不区分大小写，空格分开的几个词都要出现），返回最近的匹配。用 read_history 打开 ref 看当时的上下文，打开任务结果的 taskRef 看原委托。',
       inputSchema: z.object({ query: z.string().min(1), botId: z.string().optional() }),
       execute: async ({ query, botId: only }) => {
         const state = store.get()
@@ -71,6 +71,7 @@ export function historyTools(store: Store, { searchPreviewChars, readWindowChars
 function historyItem(state: HarnessState, transcriptId: string, botName: string, entry: Entry, text: string) {
   return {
     ref: refOf(transcriptId, entry.seq),
+    taskRef: entry.kind === 'task-result' ? refOf(entry.taskId, 1) : undefined,
     who: speaker(entry, state, botName),
     at: new Date(entry.at).toLocaleString('zh-CN', { timeZone: TIMEZONE, hour12: false }),
     text,

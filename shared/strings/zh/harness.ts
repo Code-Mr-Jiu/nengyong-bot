@@ -39,6 +39,10 @@ export const harness = {
   },
   modelSilent: (seconds: number) => `模型 ${seconds} 秒没有回应，已停下。可以重试，或换个模型`,
   tasks: {
+    revisionChanged: '任务要求已更新，请核对最新要求再发送。',
+    tooManyChanges: '这项任务已收到太多补充要求，请核对进度后再决定是否另开任务。',
+    notDelivered: '任务已结束，新要求未送达。请核对已完成的操作后再继续。',
+    changed: '新要求正在送达，这次工具调用已取消。请先阅读新要求。',
     noConclusion: '任务结束了，但没有写出结论',
     timedOut: '超时：任务运行太久仍未完成，已中止',
     interrupted: '应用在任务进行中退出了，任务被打断，没有做完',

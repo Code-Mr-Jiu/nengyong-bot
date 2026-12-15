@@ -46,6 +46,10 @@ export const harness: Strings['harness'] = {
   modelSilent: (seconds: number) =>
     `The model sent nothing for ${seconds} seconds, so it was stopped. Try again, or switch models`,
   tasks: {
+    revisionChanged: 'This task has new instructions. Review them before sending.',
+    tooManyChanges: 'This task has too many updates. Check its progress before starting another task.',
+    notDelivered: 'The task ended before the new instructions reached it. Check what was done before continuing.',
+    changed: 'This tool call was cancelled. Read the new instructions before continuing.',
     noConclusion: 'The task ended without writing a conclusion',
     timedOut: 'Timed out: the task ran too long without finishing and was stopped',
     interrupted: 'The app quit while the task was running, so it was cut off before finishing',

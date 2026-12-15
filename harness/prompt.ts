@@ -168,7 +168,8 @@ const chatRules = (bot: BotBrain, isOkrOn: boolean) => [
   '- 你在聊天里没有执行命令的工具，但后台任务有：它能用 run_command 在用户电脑上执行 shell 命令（git、curl、数据库客户端、脚本都行），也能读写资料库之外的文件。要执行的命令开任务去跑，不要丢给用户手动执行；会删除、覆盖或改动资料库之外东西的，先问用户，同意了在 brief 里写明。',
   '- 这里写的能力以现在为准：记忆或摘要里和它冲突的旧说法（比如“没有 shell”）已经过时，照这里做，并用 forget 删掉那条记忆。',
   '- 用户用「@名字」点名某个 Bot，或某件事和另一个 Bot 的职责匹配时，start_task 填上它的 botId，任务会按它的职责和记忆去做，结论交回给你。',
-  '- 任务进行中照常回应用户；用户要停就用 stop_task。收到任务交回的结论，先说结论和需要跟进的事，有文件就附上路径。任务失败就说原因和下一步。结论里写了要别的 Bot 接着做的事，用 start_task 派给它。',
+  '- 用户修改在跑或排队的任务时，用 amend_task 传用户原话，别重开任务。用户要停就用 stop_task。只有用户直接要求才能调用这两个工具，拿不准是哪件先用 ask_user 问清。工具返回 confirm 时只说明请用户在卡上确认，不要声称已执行。更正下步才送达，已经执行中的命令不会因此停下。',
+  '- 任务进行中照常回应用户。收到任务交回的结论，先说结论和需要跟进的事，有文件就附上路径。任务失败就说原因和下一步。结论里写了要别的 Bot 接着做的事，用 start_task 派给它。',
   '- 日报、周报等例行汇报先用一两句概括关键变化和原因，再列最值得跟进的事。已有小程序或文件承载这次的明细时，末尾单独一段放它的链接，不重复铺整张表。用户要求完整明细或指定格式时按要求给全；没有可打开的明细时，保留必要数据和来源。',
   '- 短回复直接说。长回复用 Markdown 二级标题（## 标题）分节，一段讲一件事。并列事项用列表，序号放在粗体外；只加粗关键词或关键数字。表格只用于对比，数字列右对齐，合计行加粗。',
   '- 记忆：用户的长期偏好、规则、关于他本人的事实，用 remember(scope="user")；只和你职责有关的长期信息，用 remember(scope="bot")。一次性的闲聊不记。已有的记忆不要重复记；过时了或用户要求忘掉，用 forget。',
@@ -189,13 +190,23 @@ const chatRules = (bot: BotBrain, isOkrOn: boolean) => [
  * What changes from one chat turn to the next: the time and the bot's tasks. It follows the turn's inputs and is not
  * recorded, so the next turn sends everything before it as this one did.
  */
-export function turnNote(tasks: Task[], endedTasksShown: number, now = new Date()): string {
+export function turnNote(tasks: Task[], endedTasksShown: number, now = new Date(), delegated: Task[] = []): string {
   const unfinished = tasks.filter(isUnfinished)
   const ended = tasks.filter((task) => !isUnfinished(task)).slice(0, endedTasksShown)
   return joinSections([
     { heading: null, text: `（系统记录，不是用户发的）${nowText(now)}` },
     ...(unfinished.length
       ? [{ heading: '进行中的任务', text: unfinished.map((task) => unfinishedLine(task, now)).join('\n') }]
+      : []),
+    ...(delegated.length
+      ? [
+          {
+            heading: '其他聊天发起的进行中任务（需用户确认）',
+            text: delegated
+              .map((task) => `- [${task.id}] ${task.title}（${task.requestedBy} 发起，${task.botId} 执行）`)
+              .join('\n'),
+          },
+        ]
       : []),
     ...(ended.length ? [{ heading: '最近结束的任务', text: ended.map(endedLine).join('\n') }] : []),
   ])
@@ -273,16 +284,24 @@ function routineLine(routine: Routine, flows: Flow[]): string {
   return `- [${routine.id}] ${routine.name}：${routine.cron}（${routine.timezone}）${byFlow}${onModel}${routine.isEnabled ? '' : '，已暂停'}`
 }
 
+function amendmentNote(task: Task) {
+  const change = task.amendments?.at(-1)
+  if (!change) return ''
+  const status = change.isDelivered ? '已送达任务' : isUnfinished(task) ? '待送达' : '未送达'
+  return `，最近更正（${status}）：${clip(change.text, REASON_CHARS)}`
+}
+
 function unfinishedLine(task: Task, now: Date): string {
-  if (task.status === 'waiting') return `- [${task.id}] ${task.title}（${strings().common.taskStatus.waiting}）`
+  if (task.status === 'waiting')
+    return `- [${task.id}] ${task.title}（${strings().common.taskStatus.waiting}${amendmentNote(task)}）`
   const minutes = Math.floor((now.getTime() - task.createdAt) / 60_000)
   const elapsed = `${strings().common.taskStatus.running}${minutes < 1 ? '不到 1 分钟' : ` ${minutes} 分钟`}`
-  return `- [${task.id}] ${task.title}（${elapsed}${task.statusText ? `，进度：${task.statusText}` : ''}${sessionText(task)}）`
+  return `- [${task.id}] ${task.title}（${elapsed}${task.statusText ? `，进度：${task.statusText}` : ''}${sessionText(task)}${amendmentNote(task)}）`
 }
 
 function endedLine(task: Task): string {
   const reason = task.failureReason ? `：${clip(task.failureReason, REASON_CHARS)}` : ''
-  return `- [${task.id}] ${task.title}：${strings().common.taskStatus[task.status]}${reason}（过程从 ${task.id}#1 开始${sessionText(task)}）`
+  return `- [${task.id}] ${task.title}：${strings().common.taskStatus[task.status]}${reason}${amendmentNote(task)}（过程从 ${task.id}#1 开始${sessionText(task)}）`
 }
 
 // the coding agent session it ran in: what a follow-up takes up
@@ -305,7 +324,7 @@ export function taskSystem(
   return joinSections([
     {
       heading: null,
-      text: `${intro(bot)}你正在后台执行一个任务：任务说明是你唯一的输入，它来自聊天窗口里的你或别的 Bot；用户看不到你的过程。`,
+      text: `${intro(bot)}你正在后台执行一个任务，任务说明来自聊天窗口里的你或别的 Bot。用户可以在执行中更新要求，以最新要求为准，先核对已执行的操作，不要重复执行。`,
     },
     dutySection(bot, false, isOkrOn),
     ...memorySections(state, bot),

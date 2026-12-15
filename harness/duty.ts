@@ -158,6 +158,7 @@ export function answerDutyOffer(
   if (card?.ask.kind !== 'duty') throw new Error(words.offerGone)
   if (card.status === 'answered') throw new Error(words.answered)
   if (card.status === 'replaced') throw new Error(words.replaced)
+  if (card.status === 'outdated') throw new Error(words.outdated)
   if (card.status !== 'pending') throw new Error(strings().harness.askNotWaiting)
   const { offer } = card.ask
   const answer = { kind: 'duty-answer', offer: offerId, botId: offer.botId, isAccepted } as const
